@@ -1,0 +1,19 @@
+{
+  "overview": "An interactive cinematic aquarium timeline where people pledge and propose challenges at market-cap milestones, with horizontal navigation between Mission, the timeline and Profile.",
+  "features": [
+    "Optional teaser images and videos on challenges",
+    "CREATE flow with POST or CHALLENGE (I'M IN, LOAD ME UP, WHO'S HARD ENOUGH?)",
+    "Open challenge proposals carousel inside the chat drawer with one-time acceptance",
+    "Admin create, edit and delete for posts and challenges",
+    "Spring-damped horizontal parallax navigation between Mission, the Erection timeline and Profile"
+  ],
+  "category": "social-challenge-platform",
+  "tags": [
+    "challenges",
+    "timeline",
+    "parallax",
+    "community",
+    "animation"
+  ],
+  "last_updated": "2026-10-20T18:11:35.799Z"
+}

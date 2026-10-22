@@ -1,0 +1,1027 @@
+// Version: 4.0.0
+type AccessControlState__201339279 =
+  {
+    var adminAssigned : Bool;
+    userRoles : Map__230067015<Principal, UserRole__91647283>
+  };
+type ActivityEvent__741654219 =
+  {
+    actorId : Principal;
+    amount : ?Nat;
+    kind : ActivityKind__380425760;
+    pledgeId : Nat;
+    timestamp : Int
+  };
+type ActivityEvent__923410895 =
+  {
+    actorId : UserId__158757552;
+    amount : ?Nat;
+    kind : ActivityKind__482789722;
+    pledgeId : PledgeId__577666315;
+    timestamp : Timestamp__301639476
+  };
+type ActivityKind__380425760 = {#completed; #contributed; #created};
+type ActivityKind__482789722 = {#completed; #contributed; #created};
+type AttemptOutcome__394258734 = {#completed; #inProgress; #wentSoft};
+type AttemptOutcome__551066382 = {#completed; #inProgress; #wentSoft};
+type AttemptOutcome__819654873 = {#completed; #inProgress; #wentSoft};
+type Attempt__1055048584 =
+  {
+    activatedAt : ?Int;
+    deadline : ?Int;
+    endedAt : ?Int;
+    mcAtActivation : ?Nat;
+    mcAtCompletion : ?Nat;
+    outcome : AttemptOutcome__551066382;
+    participant : Principal;
+    proof : ?BountyProof__40987180;
+    rules : RulesSnapshot__738226655;
+    startedAt : Int
+  };
+type Attempt__384194559 =
+  {
+    activatedAt : ?Timestamp__301639476;
+    deadline : ?Timestamp__301639476;
+    endedAt : ?Timestamp__301639476;
+    mcAtActivation : ?Nat;
+    mcAtCompletion : ?Nat;
+    outcome : AttemptOutcome__394258734;
+    participant : UserId__158757552;
+    proof : ?BountyProof__628443437;
+    rules : RulesSnapshot__890859503;
+    startedAt : Timestamp__301639476
+  };
+type Attempt__561648211 =
+  {
+    activatedAt : ?Int;
+    deadline : ?Int;
+    endedAt : ?Int;
+    mcAtActivation : ?Nat;
+    mcAtCompletion : ?Nat;
+    outcome : AttemptOutcome__819654873;
+    participant : Principal;
+    proof : ?BountyProof__227149416;
+    rules : RulesSnapshot__184836669;
+    startedAt : Int
+  };
+type BountyContribution__538882247 =
+  {
+    amount : Nat;
+    bountyId : Nat;
+    contributor : Principal;
+    id : Nat;
+    timestamp : Int
+  };
+type BountyContribution__876203597 =
+  {
+    amount : Nat;
+    bountyId : Nat;
+    contributor : Principal;
+    id : Nat;
+    timestamp : Int
+  };
+type BountyContribution__924624220 =
+  {
+    amount : Nat;
+    bountyId : BountyId__1046897867;
+    contributor : UserId__158757552;
+    id : Nat;
+    timestamp : Timestamp__301639476
+  };
+type BountyId__1046897867 = Nat;
+type BountyProof__227149416 =
+  {image : ?Blob; link : ?Text; submittedAt : Int; text : Text};
+type BountyProof__40987180 =
+  {
+    hidden : Bool;
+    links : [Text];
+    media : [ProofMedia__494173617];
+    submittedAt : Int;
+    text : Text
+  };
+type BountyProof__628443437 =
+  {
+    hidden : Bool;
+    links : [Text];
+    media : [ProofMedia__954590880];
+    submittedAt : Timestamp__301639476;
+    text : Text
+  };
+type BountyState__378561067 =
+  {var nextBountyId : Nat; var nextContributionId : Nat};
+type BountyStatus__1029944374 =
+  {
+    #active;
+    #awaitingClimax;
+    #awaitingFinalization;
+    #cancelled;
+    #completed;
+    #disputed;
+    #inInspection;
+    #open;
+    #proofSubmitted;
+    #wentSoft
+  };
+type BountyStatus__1039614974 =
+  {
+    #active;
+    #awaitingClimax;
+    #cancelled;
+    #completed;
+    #open;
+    #proofSubmitted;
+    #wentSoft
+  };
+type BountyStatus__709739404 =
+  {
+    #active;
+    #awaitingClimax;
+    #awaitingFinalization;
+    #cancelled;
+    #completed;
+    #disputed;
+    #inInspection;
+    #open;
+    #proofSubmitted;
+    #wentSoft
+  };
+type BountyType__149216835 = {#immediate; #mcTriggered};
+type BountyType__280449767 = {#immediate; #mcTriggered};
+type BountyType__641828882 = {#immediate; #mcTriggered};
+type Bounty__20695883 =
+  {
+    attempts : [Attempt__1055048584];
+    bountyType : BountyType__641828882;
+    completedAt : ?Int;
+    createdAt : Int;
+    creator : Principal;
+    currentAttempt : ?Attempt__1055048584;
+    description : Text;
+    durationSeconds : Nat;
+    finalOutcome : ?FinalOutcome__55856970;
+    finalizedAt : ?Int;
+    id : Nat;
+    isDemo : Bool;
+    loadReturned : Bool;
+    loadTotal : Nat;
+    mcAtCompletion : ?Nat;
+    mcTarget : ?Nat;
+    moderation : ModerationStatus__841907642;
+    participant : ?Principal;
+    proofRequirements : Text;
+    reopenRule : ReopenRule__23617157;
+    status : BountyStatus__709739404;
+    title : Text
+  };
+type Bounty__816816416 =
+  {
+    attempts : [Attempt__561648211];
+    bountyType : BountyType__280449767;
+    completedAt : ?Int;
+    createdAt : Int;
+    creator : Principal;
+    currentAttempt : ?Attempt__561648211;
+    description : Text;
+    durationSeconds : Nat;
+    id : Nat;
+    isDemo : Bool;
+    loadReturned : Bool;
+    loadTotal : Nat;
+    mcAtCompletion : ?Nat;
+    mcTarget : ?Nat;
+    participant : ?Principal;
+    proofRequirements : Text;
+    reopenRule : ReopenRule__147343895;
+    status : BountyStatus__1039614974;
+    title : Text
+  };
+type Bounty__918903421 =
+  {
+    attempts : [Attempt__384194559];
+    bountyType : BountyType__149216835;
+    completedAt : ?Timestamp__301639476;
+    createdAt : Timestamp__301639476;
+    creator : UserId__158757552;
+    currentAttempt : ?Attempt__384194559;
+    description : Text;
+    durationSeconds : Nat;
+    finalOutcome : ?FinalOutcome__1073191297;
+    finalizedAt : ?Timestamp__301639476;
+    id : BountyId__1046897867;
+    isDemo : Bool;
+    loadReturned : Bool;
+    loadTotal : Nat;
+    mcAtCompletion : ?Nat;
+    mcTarget : ?Nat;
+    moderation : ModerationStatus__629582999;
+    participant : ?UserId__158757552;
+    proofRequirements : Text;
+    reopenRule : ReopenRule__108755582;
+    status : BountyStatus__1029944374;
+    title : Text
+  };
+type ChatMessage__559859432 =
+  {
+    author : UserId__158757552;
+    authorUsername : Text;
+    channelId : Text;
+    createdAt : Timestamp__301639476;
+    deleted : Bool;
+    id : Nat;
+    text : Text
+  };
+type ChatMessage__580254100 =
+  {
+    author : Principal;
+    authorUsername : Text;
+    channelId : Text;
+    createdAt : Int;
+    deleted : Bool;
+    id : Nat;
+    text : Text
+  };
+type ChatState__106197709 =
+  {
+    activity : Map__230067015<Principal, UserActivity__1040681734>;
+    channels : Map__230067015<Text, List__836382695<Nat>>;
+    messages : Map__230067015<Nat, ChatMessage__580254100>;
+    var nextId : Nat
+  };
+type ClaimKind__257278633 = {#refund; #reward};
+type ClaimKind__665556114 = {#refund; #reward};
+type ClaimStatus__200343588 = {#claimable; #claimed};
+type ClaimStatus__303146817 = {#claimable; #claimed};
+type Claim__1839447 =
+  {
+    amount : Nat;
+    bountyId : Nat;
+    bountyTitle : Text;
+    claimedAt : ?Int;
+    createdAt : Int;
+    id : Nat;
+    kind : ClaimKind__665556114;
+    owner : Principal;
+    status : ClaimStatus__200343588
+  };
+type Claim__973589249 =
+  {
+    amount : Nat;
+    bountyId : Nat;
+    bountyTitle : Text;
+    claimedAt : ?Timestamp__301639476;
+    createdAt : Timestamp__301639476;
+    id : Nat;
+    kind : ClaimKind__257278633;
+    owner : UserId__158757552;
+    status : ClaimStatus__303146817
+  };
+type Completion__1061071542 =
+  {
+    completedAt : Int;
+    jbbjEarned : Nat;
+    mcAtCompletion : Nat;
+    note : Text;
+    proofLink : ?Text;
+    proofMedia : ?Blob;
+    proofMediaKind : ?Text
+  };
+type Completion__931379000 =
+  {
+    completedAt : Timestamp__301639476;
+    jbbjEarned : Nat;
+    mcAtCompletion : Nat;
+    note : Text;
+    proofLink : ?Text;
+    proofMedia : ?ExternalBlob__220559234;
+    proofMediaKind : ?Text
+  };
+type ContentState__287354591 =
+  {
+    hiddenMilestones : Set__70493310<Text>;
+    milestoneOverrides : Map__230067015<Text, MilestoneOverride__557789752>;
+    var nextPostId : Nat;
+    pledgeMedia : Map__230067015<Nat, PledgeMedia__914393993>;
+    posts : Map__230067015<Nat, Post__572741046>
+  };
+type Contribution__168837124 =
+  {
+    amount : Nat;
+    contributor : UserId__158757552;
+    id : Nat;
+    pledgeId : PledgeId__577666315;
+    timestamp : Timestamp__301639476
+  };
+type Contribution__723565423 =
+  {
+    amount : Nat;
+    contributor : Principal;
+    id : Nat;
+    pledgeId : Nat;
+    timestamp : Int
+  };
+type Data__44217153<K, V> = {var count : Nat__227979830; kvs : [var ?(K, V)]};
+type Data__846125122<T> = {var count : Nat__227979830; elements : [var ?T]};
+type DisputeStatus__630514591 = {#open; #resolved};
+type DisputeStatus__792783490 = {#open; #resolved};
+type Dispute__140817739 =
+  {
+    attempt : Nat;
+    bountyId : Nat;
+    createdAt : Int;
+    filer : Principal;
+    id : Nat;
+    inspectionId : Nat;
+    reason : Text;
+    resolutionNote : ?Text;
+    resolvedAt : ?Int;
+    status : DisputeStatus__792783490
+  };
+type Dispute__497840178 =
+  {
+    attempt : Nat;
+    bountyId : Nat;
+    createdAt : Timestamp__301639476;
+    filer : UserId__158757552;
+    id : Nat;
+    inspectionId : Nat;
+    reason : Text;
+    resolutionNote : ?Text;
+    resolvedAt : ?Timestamp__301639476;
+    status : DisputeStatus__630514591
+  };
+type EligibilityPolicy__13470997 =
+  {
+    #anySignedIn;
+    #contributorsOnly;
+    #minAccountAgeSeconds : Nat;
+    #profileRequired
+  };
+type EligibilityPolicy__505955383 =
+  {
+    #anySignedIn;
+    #contributorsOnly;
+    #minAccountAgeSeconds : Nat;
+    #profileRequired
+  };
+type EscrowEntryKind__677082854 = {#carryOver; #deposit; #refund; #release};
+type EscrowEntryKind__832581279 = {#carryOver; #deposit; #refund; #release};
+type EscrowEntry__140109412 =
+  {
+    account : Principal;
+    amount : Nat;
+    bountyId : Nat;
+    id : Nat;
+    kind : EscrowEntryKind__677082854;
+    timestamp : Int
+  };
+type EscrowEntry__637888762 =
+  {
+    account : UserId__158757552;
+    amount : Nat;
+    bountyId : Nat;
+    id : Nat;
+    kind : EscrowEntryKind__832581279;
+    timestamp : Timestamp__301639476
+  };
+type EscrowState__191842804 =
+  {
+    claims : Map__230067015<Nat, Claim__1839447>;
+    ledger : List__836382695<EscrowEntry__140109412>;
+    var nextClaimId : Nat;
+    var nextEntryId : Nat
+  };
+type ExternalBlob__220559234 = Blob;
+type FinalOutcome__1073191297 = {#fail; #pass};
+type FinalOutcome__55856970 = {#fail; #pass};
+type FundingStatus__145105743 = {#awaitingVerifiedFunding};
+type InspectionRules__228506593 =
+  {
+    approvalBps : Nat;
+    disputeWindowSeconds : Nat;
+    minVotes : Nat;
+    windowSeconds : Nat
+  };
+type InspectionRules__939491945 =
+  {
+    approvalBps : Nat;
+    disputeWindowSeconds : Nat;
+    minVotes : Nat;
+    windowSeconds : Nat
+  };
+type InspectionState__92131780 =
+  {
+    disputes : Map__230067015<Nat, Dispute__140817739>;
+    inspections : Map__230067015<Nat, Inspection__601648792>;
+    var nextDisputeId : Nat;
+    var nextInspectionId : Nat
+  };
+type Inspection__1035200897 =
+  {
+    attempt : Nat;
+    bountyId : Nat;
+    closesAt : Timestamp__301639476;
+    eligibility : EligibilityPolicy__505955383;
+    finalNote : ?Text;
+    finalOutcome : ?FinalOutcome__1073191297;
+    finalizedAt : ?Timestamp__301639476;
+    id : Nat;
+    openedAt : Timestamp__301639476;
+    participant : UserId__158757552;
+    proposed : ?ProposedResult__252373563;
+    rules : InspectionRules__939491945;
+    votes : [Vote__229686012];
+    withdrawn : Bool
+  };
+type Inspection__601648792 =
+  {
+    attempt : Nat;
+    bountyId : Nat;
+    closesAt : Int;
+    eligibility : EligibilityPolicy__13470997;
+    finalNote : ?Text;
+    finalOutcome : ?FinalOutcome__55856970;
+    finalizedAt : ?Int;
+    id : Nat;
+    openedAt : Int;
+    participant : Principal;
+    proposed : ?ProposedResult__539129411;
+    rules : InspectionRules__228506593;
+    votes : [Vote__93636342];
+    withdrawn : Bool
+  };
+type Internal__23036296<T> =
+  {children : [var ?Node__620761243<T>]; data : Data__846125122<T>};
+type Internal__283199666<K, V> =
+  {children : [var ?Node__204828119<K, V>]; data : Data__44217153<K, V>};
+type Leaf__598469445<K, V> = {data : Data__44217153<K, V>};
+type Leaf__948582970<T> = {data : Data__846125122<T>};
+type List__355132335<T> =
+  {
+    var blockIndex : Nat__227979830;
+    var blocks : [var [var ?T]];
+    var elementIndex : Nat__227979830
+  };
+type List__836382695<T> = List__355132335<T>;
+type LoadState__265438480 =
+  {var nextId : Nat; pending : Map__230067015<Nat, PendingLoad__1023510927>};
+type Map__230067015<K, V> = Map__405889023<K, V>;
+type Map__405889023<K, V> = Map__603270868<K, V>;
+type Map__603270868<K, V> =
+  {var root : Node__204828119<K, V>; var size : Nat__227979830};
+type MilestoneOverride__557789752 =
+  {description : ?Text; mcTarget : ?Nat; title : ?Text};
+type MilestoneOverride__94660349 =
+  {description : ?Text; mcTarget : ?Nat; title : ?Text};
+type ModerationState__559358059 =
+  {var nextReportId : Nat; reports : Map__230067015<Nat, Report__1014791960>};
+type ModerationStatus__629582999 = {#hidden; #removed; #visible};
+type ModerationStatus__841907642 = {#hidden; #removed; #visible};
+type Nat__227979830 = Nat__920180692;
+type Nat__920180692 = Nat;
+type NewActor__120689860 =
+  {
+    activity : List__836382695<ActivityEvent__741654219>;
+    contributions : List__836382695<Contribution__723565423>;
+    pledgeState : PledgeState__250269536;
+    pledges : Map__230067015<Nat, Pledge__982684702>;
+    profiles : Map__230067015<Principal, Profile__12236734>;
+    usernames : Map__230067015<Text, Principal>
+  };
+type NewActor__385504705 = {contentState : ContentState__287354591};
+type NewActor__50754143 =
+  {
+    bounties : Map__230067015<Nat, Bounty__816816416>;
+    bountyContributions : List__836382695<BountyContribution__538882247>;
+    bountyState : BountyState__378561067
+  };
+type NewActor__592872083 =
+  {chatState : ChatState__106197709; radioState : RadioState__278537720};
+type NewActor__594235297 =
+  {
+    bounties : Map__230067015<Nat, Bounty__20695883>;
+    bountyContributions : List__836382695<BountyContribution__876203597>;
+    escrowState : EscrowState__191842804;
+    inspectionState : InspectionState__92131780;
+    moderationState : ModerationState__559358059;
+    notificationState : NotificationState__29424724;
+    settingsState : SettingsState__625218798
+  };
+type NewActor__763229065 = {loadState : LoadState__265438480};
+type NewActor__769816496 =
+  {accessControlState : AccessControlState__201339279};
+type Node__204828119<K, V> =
+  {#internal : Internal__283199666<K, V>; #leaf : Leaf__598469445<K, V>};
+type Node__620761243<T> =
+  {#internal : Internal__23036296<T>; #leaf : Leaf__948582970<T>};
+type NotificationKind__460341315 =
+  {
+    #bountyAccepted;
+    #claimAvailable;
+    #climaxReached;
+    #contributionReceived;
+    #deadlineSoon;
+    #disputeFiled;
+    #disputeResolved;
+    #inspectionOpened;
+    #moderationAction;
+    #proofSubmitted;
+    #verificationResult
+  };
+type NotificationKind__631533211 =
+  {
+    #bountyAccepted;
+    #claimAvailable;
+    #climaxReached;
+    #contributionReceived;
+    #deadlineSoon;
+    #disputeFiled;
+    #disputeResolved;
+    #inspectionOpened;
+    #moderationAction;
+    #proofSubmitted;
+    #verificationResult
+  };
+type NotificationState__29424724 =
+  {
+    deadlineWarned : Map__230067015<Nat, Nat>;
+    items : Map__230067015<Nat, Notification__849597853>;
+    var nextId : Nat
+  };
+type Notification__264708741 =
+  {
+    bountyId : ?Nat;
+    claimId : ?Nat;
+    createdAt : Timestamp__301639476;
+    id : Nat;
+    kind : NotificationKind__631533211;
+    message : Text;
+    read : Bool;
+    recipient : UserId__158757552
+  };
+type Notification__849597853 =
+  {
+    bountyId : ?Nat;
+    claimId : ?Nat;
+    createdAt : Int;
+    id : Nat;
+    kind : NotificationKind__460341315;
+    message : Text;
+    read : Bool;
+    recipient : Principal
+  };
+type OldActor__110056000 = {};
+type OldActor__263392624 = {};
+type OldActor__512397517 = {};
+type OldActor__520234089 = {};
+type OldActor__659015430 = {};
+type OldActor__886822382 =
+  {
+    bounties : Map__230067015<Nat, OldBounty__989610022>;
+    bountyContributions : List__836382695<BountyContribution__876203597>
+  };
+type OldActor__924191747 = {};
+type OldAttempt__537594250 =
+  {
+    activatedAt : ?Int;
+    deadline : ?Int;
+    endedAt : ?Int;
+    mcAtActivation : ?Nat;
+    mcAtCompletion : ?Nat;
+    outcome : AttemptOutcome__551066382;
+    participant : Principal;
+    proof : ?OldBountyProof__20705447;
+    rules : RulesSnapshot__738226655;
+    startedAt : Int
+  };
+type OldBountyProof__20705447 =
+  {image : ?Blob; link : ?Text; submittedAt : Int; text : Text};
+type OldBountyStatus__159137982 =
+  {
+    #active;
+    #awaitingClimax;
+    #cancelled;
+    #completed;
+    #open;
+    #proofSubmitted;
+    #wentSoft
+  };
+type OldBounty__989610022 =
+  {
+    attempts : [OldAttempt__537594250];
+    bountyType : BountyType__641828882;
+    completedAt : ?Int;
+    createdAt : Int;
+    creator : Principal;
+    currentAttempt : ?OldAttempt__537594250;
+    description : Text;
+    durationSeconds : Nat;
+    id : Nat;
+    isDemo : Bool;
+    loadReturned : Bool;
+    loadTotal : Nat;
+    mcAtCompletion : ?Nat;
+    mcTarget : ?Nat;
+    participant : ?Principal;
+    proofRequirements : Text;
+    reopenRule : ReopenRule__23617157;
+    status : OldBountyStatus__159137982;
+    title : Text
+  };
+type PendingLoad__1023510927 =
+  {
+    bountyType : {#immediate; #mcTriggered};
+    createdAt : Int;
+    creator : Principal;
+    description : Text;
+    durationSeconds : Nat;
+    fundingStatus : {#awaitingVerifiedFunding};
+    id : Nat;
+    mcTarget : ?Nat;
+    minLoad : Nat;
+    proofRequirements : Text;
+    title : Text
+  };
+type PendingLoad__1066905759 =
+  {
+    bountyType : BountyType__149216835;
+    createdAt : Timestamp__301639476;
+    creator : UserId__158757552;
+    description : Text;
+    durationSeconds : Nat;
+    fundingStatus : FundingStatus__145105743;
+    id : Nat;
+    mcTarget : ?Nat;
+    minLoad : Nat;
+    proofRequirements : Text;
+    title : Text
+  };
+type PledgeId__577666315 = Nat;
+type PledgeMedia__763552051 =
+  {link : ?Text; media : ?ExternalBlob__220559234; mediaKind : Text};
+type PledgeMedia__914393993 =
+  {link : ?Text; media : ?ExternalBlob__220559234; mediaKind : Text};
+type PledgeState__250269536 =
+  {
+    var demoMarketCap : Nat;
+    var nextContributionId : Nat;
+    var nextPledgeId : Nat
+  };
+type PledgeStatus__1062648772 = {#completed; #expired; #open};
+type PledgeStatus__37051575 = {#completed; #expired; #open};
+type Pledge__36641770 =
+  {
+    completion : ?Completion__931379000;
+    createdAt : Timestamp__301639476;
+    creator : UserId__158757552;
+    deadline : Timestamp__301639476;
+    description : Text;
+    id : PledgeId__577666315;
+    initialPool : Nat;
+    isDemo : Bool;
+    mcTarget : ?Nat;
+    poolTotal : Nat;
+    proofRequirements : Text;
+    status : PledgeStatus__37051575;
+    title : Text
+  };
+type Pledge__982684702 =
+  {
+    completion : ?Completion__1061071542;
+    createdAt : Int;
+    creator : Principal;
+    deadline : Int;
+    description : Text;
+    id : Nat;
+    initialPool : Nat;
+    isDemo : Bool;
+    mcTarget : ?Nat;
+    poolTotal : Nat;
+    proofRequirements : Text;
+    status : PledgeStatus__1062648772;
+    title : Text
+  };
+type PostMediaKind__132174705 = {#embedLink; #gif; #image; #link; #video};
+type PostMediaKind__930181571 = {#embedLink; #gif; #image; #link; #video};
+type Post__572741046 =
+  {
+    createdAt : Int;
+    creator : Principal;
+    description : Text;
+    id : Nat;
+    link : ?Text;
+    mcOverride : ?Nat;
+    mcSnapshot : Nat;
+    media : ?ExternalBlob__220559234;
+    mediaKind : PostMediaKind__132174705;
+    title : Text;
+    updatedAt : Int
+  };
+type Post__698573316 =
+  {
+    createdAt : Timestamp__301639476;
+    creator : UserId__158757552;
+    description : Text;
+    id : Nat;
+    link : ?Text;
+    mcOverride : ?Nat;
+    mcSnapshot : Nat;
+    media : ?ExternalBlob__220559234;
+    mediaKind : PostMediaKind__930181571;
+    title : Text;
+    updatedAt : Timestamp__301639476
+  };
+type Profile__12236734 =
+  {
+    avatar : ?Blob;
+    bio : Text;
+    createdAt : Int;
+    instagram : ?Text;
+    isDemo : Bool;
+    owner : Principal;
+    tiktok : ?Text;
+    username : Text;
+    x : ?Text;
+    youtube : ?Text
+  };
+type Profile__469549097 =
+  {
+    avatar : ?ExternalBlob__220559234;
+    bio : Text;
+    createdAt : Timestamp__301639476;
+    instagram : ?Text;
+    isDemo : Bool;
+    owner : UserId__158757552;
+    tiktok : ?Text;
+    username : Text;
+    x : ?Text;
+    youtube : ?Text
+  };
+type ProofMediaKind__142391445 = {#photo; #video};
+type ProofMediaKind__197793758 = {#photo; #video};
+type ProofMedia__494173617 = {blob : Blob; kind : ProofMediaKind__142391445};
+type ProofMedia__954590880 =
+  {blob : ExternalBlob__220559234; kind : ProofMediaKind__197793758};
+type ProposedResult__252373563 =
+  {#inconclusive; #proposedFail; #proposedPass};
+type ProposedResult__539129411 =
+  {#inconclusive; #proposedFail; #proposedPass};
+type RadioState__278537720 =
+  {var nextId : Nat; tracks : Map__230067015<Nat, Track__1016682534>};
+type ReopenRule__108755582 = {#autoReopen; #creatorMayReopen; #noReopen};
+type ReopenRule__147343895 = {#autoReopen; #creatorMayReopen; #noReopen};
+type ReopenRule__23617157 = {#autoReopen; #creatorMayReopen; #noReopen};
+type ReportCategory__681107331 =
+  {#abusive; #dangerous; #illegal; #nonConsensual; #other};
+type ReportCategory__942768418 =
+  {#abusive; #dangerous; #illegal; #nonConsensual; #other};
+type ReportStatus__200318969 = {#actioned; #dismissed; #open};
+type ReportStatus__214582171 = {#actioned; #dismissed; #open};
+type ReportTarget__837824384 =
+  {#bounty : Nat; #proof : {attempt : Nat; bountyId : Nat}};
+type ReportTarget__9338953 =
+  {#bounty : Nat; #proof : {attempt : Nat; bountyId : Nat}};
+type Report__1014791960 =
+  {
+    category : ReportCategory__681107331;
+    createdAt : Int;
+    details : Text;
+    id : Nat;
+    reporter : Principal;
+    resolution : ?Text;
+    resolvedAt : ?Int;
+    status : ReportStatus__214582171;
+    target : ReportTarget__9338953
+  };
+type Report__965411382 =
+  {
+    category : ReportCategory__942768418;
+    createdAt : Timestamp__301639476;
+    details : Text;
+    id : Nat;
+    reporter : UserId__158757552;
+    resolution : ?Text;
+    resolvedAt : ?Timestamp__301639476;
+    status : ReportStatus__200318969;
+    target : ReportTarget__837824384
+  };
+type RulesSnapshot__184836669 =
+  {
+    bountyType : BountyType__280449767;
+    description : Text;
+    durationSeconds : Nat;
+    mcTarget : ?Nat;
+    proofRequirements : Text;
+    reopenRule : ReopenRule__147343895;
+    title : Text
+  };
+type RulesSnapshot__738226655 =
+  {
+    bountyType : BountyType__641828882;
+    description : Text;
+    durationSeconds : Nat;
+    mcTarget : ?Nat;
+    proofRequirements : Text;
+    reopenRule : ReopenRule__23617157;
+    title : Text
+  };
+type RulesSnapshot__890859503 =
+  {
+    bountyType : BountyType__149216835;
+    description : Text;
+    durationSeconds : Nat;
+    mcTarget : ?Nat;
+    proofRequirements : Text;
+    reopenRule : ReopenRule__108755582;
+    title : Text
+  };
+type Set__1053317950<T> =
+  {var root : Node__620761243<T>; var size : Nat__227979830};
+type Set__70493310<T> = Set__1053317950<T>;
+type SettingsState__625218798 =
+  {
+    var eligibility : EligibilityPolicy__13470997;
+    var inspectionRules : InspectionRules__228506593;
+    var settlement : SettlementConfig__981565886
+  };
+type SettlementConfig__711408157 =
+  {
+    ledgerCanisterId : ?Text;
+    realSettlementEnabled : Bool;
+    standard : ?Text;
+    verificationStatus : VerificationStatus__306314434
+  };
+type SettlementConfig__981565886 =
+  {
+    ledgerCanisterId : ?Text;
+    realSettlementEnabled : Bool;
+    standard : ?Text;
+    verificationStatus : {#unverified}
+  };
+type Timestamp__301639476 = Int;
+type TrackStatus__822205582 = {#approved; #pending; #rejected};
+type TrackStatus__879911558 = {#approved; #pending; #rejected};
+type Track__1016682534 =
+  {
+    artist : Text;
+    audio : Blob;
+    createdAt : Int;
+    id : Nat;
+    mimeType : Text;
+    permissionConfirmed : Bool;
+    reviewedAt : ?Int;
+    sizeBytes : Nat;
+    status : TrackStatus__879911558;
+    title : Text;
+    uploader : Principal;
+    uploaderUsername : Text
+  };
+type Track__527338501 =
+  {
+    artist : Text;
+    audio : ExternalBlob__220559234;
+    createdAt : Timestamp__301639476;
+    id : Nat;
+    mimeType : Text;
+    permissionConfirmed : Bool;
+    reviewedAt : ?Timestamp__301639476;
+    sizeBytes : Nat;
+    status : TrackStatus__822205582;
+    title : Text;
+    uploader : UserId__158757552;
+    uploaderUsername : Text
+  };
+type UserActivity__1040681734 =
+  {
+    var lastPostAt : Int;
+    var lastText : Text;
+    var windowCount : Nat;
+    var windowStart : Int
+  };
+type UserActivity__494906358 =
+  {
+    var lastPostAt : Timestamp__301639476;
+    var lastText : Text;
+    var windowCount : Nat;
+    var windowStart : Timestamp__301639476
+  };
+type UserId__158757552 = Principal;
+type UserRole__91647283 = {#admin; #guest; #user};
+type VerificationStatus__306314434 = {#unverified};
+type Vote__229686012 =
+  {
+    satisfied : Bool;
+    timestamp : Timestamp__301639476;
+    voter : UserId__158757552
+  };
+type Vote__93636342 = {satisfied : Bool; timestamp : Int; voter : Principal};
+{
+  "00000000_000000" : OldActor__512397517 -> NewActor__769816496;
+  "20261016_000000" : OldActor__659015430 -> NewActor__120689860;
+  "20261017_000000" : OldActor__263392624 -> NewActor__50754143;
+  "20261018_000000" : (old : OldActor__886822382) -> NewActor__594235297;
+  "20261019_000000" : (_old : OldActor__924191747) -> NewActor__592872083;
+  "20261020_000000" : (_old : OldActor__110056000) -> NewActor__385504705;
+  "20261021_000000" : (_old : OldActor__520234089) -> NewActor__763229065
+}
+actor  {
+  stable accessControlState :
+    {
+      var adminAssigned : Bool;
+      userRoles : Map__230067015<Principal, UserRole__91647283>
+    };
+  stable activity :
+    {
+      var blockIndex : Nat__227979830;
+      var blocks : [var [var ?ActivityEvent__923410895]];
+      var elementIndex : Nat__227979830
+    };
+  stable bounties :
+    {
+      var root : Node__204828119<Nat, Bounty__918903421>;
+      var size : Nat__227979830
+    };
+  stable bountyContributions :
+    {
+      var blockIndex : Nat__227979830;
+      var blocks : [var [var ?BountyContribution__924624220]];
+      var elementIndex : Nat__227979830
+    };
+  stable bountyState : {var nextBountyId : Nat; var nextContributionId : Nat};
+  stable chatState :
+    {
+      activity : Map__230067015<UserId__158757552, UserActivity__494906358>;
+      channels : Map__230067015<Text, List__836382695<Nat>>;
+      messages : Map__230067015<Nat, ChatMessage__559859432>;
+      var nextId : Nat
+    };
+  stable contentState :
+    {
+      hiddenMilestones : Set__70493310<Text>;
+      milestoneOverrides : Map__230067015<Text, MilestoneOverride__94660349>;
+      var nextPostId : Nat;
+      pledgeMedia : Map__230067015<Nat, PledgeMedia__763552051>;
+      posts : Map__230067015<Nat, Post__698573316>
+    };
+  stable contributions :
+    {
+      var blockIndex : Nat__227979830;
+      var blocks : [var [var ?Contribution__168837124]];
+      var elementIndex : Nat__227979830
+    };
+  stable escrowState :
+    {
+      claims : Map__230067015<Nat, Claim__973589249>;
+      ledger : List__836382695<EscrowEntry__637888762>;
+      var nextClaimId : Nat;
+      var nextEntryId : Nat
+    };
+  stable inspectionState :
+    {
+      disputes : Map__230067015<Nat, Dispute__497840178>;
+      inspections : Map__230067015<Nat, Inspection__1035200897>;
+      var nextDisputeId : Nat;
+      var nextInspectionId : Nat
+    };
+  stable loadState :
+    {
+      var nextId : Nat;
+      pending : Map__230067015<Nat, PendingLoad__1066905759>
+    };
+  stable moderationState :
+    {
+      var nextReportId : Nat;
+      reports : Map__230067015<Nat, Report__965411382>
+    };
+  stable notificationState :
+    {
+      deadlineWarned : Map__230067015<Nat, Nat>;
+      items : Map__230067015<Nat, Notification__264708741>;
+      var nextId : Nat
+    };
+  stable pledgeState :
+    {
+      var demoMarketCap : Nat;
+      var nextContributionId : Nat;
+      var nextPledgeId : Nat
+    };
+  stable pledges :
+    {
+      var root : Node__204828119<Nat, Pledge__36641770>;
+      var size : Nat__227979830
+    };
+  stable profiles :
+    {
+      var root : Node__204828119<Principal, Profile__469549097>;
+      var size : Nat__227979830
+    };
+  stable radioState :
+    {var nextId : Nat; tracks : Map__230067015<Nat, Track__527338501>};
+  stable settingsState :
+    {
+      var eligibility : EligibilityPolicy__505955383;
+      var inspectionRules : InspectionRules__939491945;
+      var settlement : SettlementConfig__711408157
+    };
+  stable usernames :
+    {var root : Node__204828119<Text, Principal>; var size : Nat__227979830}
+};

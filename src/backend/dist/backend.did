@@ -1,0 +1,972 @@
+type _ImmutableObjectStorageRefillResult = 
+ record {
+   success: opt bool;
+   topped_up_amount: opt nat;
+ };
+type _ImmutableObjectStorageRefillInformation = record {
+                                                  proposed_top_up_amount:
+                                                   opt nat;};
+type _ImmutableObjectStorageCreateCertificateResult = 
+ record {
+   blob_hash: text;
+   method: text;
+ };
+type VoteStatus = 
+ record {
+   eligible: bool;
+   myVote: opt bool;
+   reason: text;
+ };
+type VerificationStatus = variant {unverified;};
+type Value = 
+ variant {
+   "bool": bool;
+   float: float64;
+   "int": int;
+   "nat": nat;
+   "null";
+   "text": text;
+ };
+type UserRole = 
+ variant {
+   admin;
+   guest;
+   user;
+ };
+type UserId = principal;
+type TrackStatus = 
+ variant {
+   approved;
+   pending;
+   rejected;
+ };
+type TrackInput = 
+ record {
+   artist: text;
+   audio: ExternalBlob;
+   mimeType: text;
+   permissionConfirmed: bool;
+   sizeBytes: nat;
+   title: text;
+ };
+type Track = 
+ record {
+   artist: text;
+   audio: ExternalBlob;
+   createdAt: Timestamp;
+   id: nat;
+   mimeType: text;
+   permissionConfirmed: bool;
+   reviewedAt: opt Timestamp;
+   sizeBytes: nat;
+   status: TrackStatus;
+   title: text;
+   uploader: UserId;
+   uploaderUsername: text;
+ };
+type Timestamp = int;
+type SettlementConfig = 
+ record {
+   ledgerCanisterId: opt text;
+   realSettlementEnabled: bool;
+   standard: opt text;
+   verificationStatus: VerificationStatus;
+ };
+type RulesSnapshot = 
+ record {
+   bountyType: BountyType;
+   description: text;
+   durationSeconds: nat;
+   mcTarget: opt nat;
+   proofRequirements: text;
+   reopenRule: ReopenRule;
+   title: text;
+ };
+type Result__1 = 
+ record {
+   hasMore: bool;
+   rows: vec vec Cell;
+ };
+type Result_9 = 
+ variant {
+   err: ChatError;
+   ok;
+ };
+type Result_8 = 
+ variant {
+   err: RadioError;
+   ok: vec Track;
+ };
+type Result_7 = 
+ variant {
+   err: ChatError;
+   ok: ChatMessage;
+ };
+type Result_6 = 
+ variant {
+   err: RadioError;
+   ok;
+ };
+type Result_5 = 
+ variant {
+   err: BountyError;
+   ok: nat;
+ };
+type Result_4 = 
+ variant {
+   err: ProfileError;
+   ok: Profile;
+ };
+type Result_3 = 
+ variant {
+   err: RadioError;
+   ok: Track;
+ };
+type Result_2 = 
+ variant {
+   err: ContentError;
+   ok;
+ };
+type Result_13 = 
+ variant {
+   err: Error;
+   ok;
+ };
+type Result_12 = 
+ variant {
+   err: BountyError;
+   ok: Claim;
+ };
+type Result_11 = 
+ variant {
+   err: PledgeError;
+   ok;
+ };
+type Result_10 = 
+ variant {
+   err: PledgeError;
+   ok: nat;
+ };
+type Result_1 = 
+ variant {
+   err: ContentError;
+   ok: PostView;
+ };
+type Result = 
+ variant {
+   err: BountyError;
+   ok;
+ };
+type ReportView = 
+ record {
+   bountyTitle: opt text;
+   report: Report;
+ };
+type ReportTarget = 
+ variant {
+   bounty: nat;
+   proof: record {
+            attempt: nat;
+            bountyId: nat;
+          };
+ };
+type ReportStatus = 
+ variant {
+   actioned;
+   dismissed;
+   open;
+ };
+type ReportCategory = 
+ variant {
+   abusive;
+   dangerous;
+   illegal;
+   nonConsensual;
+   other;
+ };
+type Report = 
+ record {
+   category: ReportCategory;
+   createdAt: Timestamp;
+   details: text;
+   id: nat;
+   reporter: UserId;
+   resolution: opt text;
+   resolvedAt: opt Timestamp;
+   status: ReportStatus;
+   target: ReportTarget;
+ };
+type ReopenRule = 
+ variant {
+   autoReopen;
+   creatorMayReopen;
+   noReopen;
+ };
+type RadioError = 
+ variant {
+   anonymous;
+   invalidArtist;
+   invalidTitle;
+   notAdmin;
+   notFound;
+   permissionRequired;
+   profileRequired;
+   tooLarge;
+   tooManyPending;
+   unsupportedType;
+ };
+type PublicProfile = 
+ record {
+   avatar: opt ExternalBlob;
+   instagram: opt text;
+   isDemo: bool;
+   owner: UserId;
+   tiktok: opt text;
+   username: text;
+   x: opt text;
+   youtube: opt text;
+ };
+type ProposedResult = 
+ variant {
+   inconclusive;
+   proposedFail;
+   proposedPass;
+ };
+type ProposalInput = 
+ record {
+   description: text;
+   durationSeconds: nat;
+   mcTarget: opt nat;
+   proofRequirements: text;
+   title: text;
+ };
+type ProofMediaKind = 
+ variant {
+   photo;
+   video;
+ };
+type ProofMedia = 
+ record {
+   "blob": ExternalBlob;
+   kind: ProofMediaKind;
+ };
+type ProofInput = 
+ record {
+   links: vec text;
+   media: vec ProofMedia;
+   "text": text;
+ };
+type ProfileInput = 
+ record {
+   avatar: opt ExternalBlob;
+   bio: text;
+   instagram: opt text;
+   tiktok: opt text;
+   username: text;
+   x: opt text;
+   youtube: opt text;
+ };
+type ProfileError = 
+ variant {
+   anonymous;
+   invalidUsername: text;
+   usernameTaken;
+ };
+type ProfileContribution = 
+ record {
+   amount: nat;
+   id: nat;
+   pledgeId: PledgeId;
+   pledgeTitle: text;
+   timestamp: Timestamp;
+ };
+type ProfileBounties = 
+ record {
+   accepted: vec AcceptedBounty;
+   contributed: vec ContributedBounty;
+   created: vec BountyCard;
+ };
+type ProfileActivity = 
+ record {
+   acceptedChallenges: vec PledgeView;
+   bounties: vec PledgeView;
+   completedChallenges: vec PledgeView;
+   contributions: vec ProfileContribution;
+   createdPledges: vec PledgeView;
+   profile: Profile;
+   rewardsEarned: nat;
+ };
+type Profile = 
+ record {
+   avatar: opt ExternalBlob;
+   bio: text;
+   createdAt: Timestamp;
+   instagram: opt text;
+   isDemo: bool;
+   owner: UserId;
+   tiktok: opt text;
+   username: text;
+   x: opt text;
+   youtube: opt text;
+ };
+type PostView = 
+ record {
+   createdAt: Timestamp;
+   creator: UserId;
+   description: text;
+   id: nat;
+   link: opt text;
+   mc: nat;
+   mcOverride: opt nat;
+   mcSnapshot: nat;
+   media: opt ExternalBlob;
+   mediaKind: PostMediaKind;
+   title: text;
+   updatedAt: Timestamp;
+ };
+type PostUpdate = 
+ record {
+   description: text;
+   mcOverride: opt nat;
+   newMedia: opt PostMediaInput;
+   title: text;
+ };
+type PostMediaKind = 
+ variant {
+   embedLink;
+   gif;
+   image;
+   link;
+   video;
+ };
+type PostMediaInput = 
+ record {
+   link: opt text;
+   media: opt ExternalBlob;
+   mediaKind: PostMediaKind;
+ };
+type PostInput = 
+ record {
+   description: text;
+   link: opt text;
+   mcOverride: opt nat;
+   mcSnapshot: nat;
+   media: opt ExternalBlob;
+   mediaKind: PostMediaKind;
+   title: text;
+ };
+type PledgeView = 
+ record {
+   completion: opt Completion;
+   contributorCount: nat;
+   createdAt: Timestamp;
+   creator: UserId;
+   creatorProfile: opt PublicProfile;
+   deadline: Timestamp;
+   description: text;
+   id: PledgeId;
+   initialPool: nat;
+   isDemo: bool;
+   mcTarget: opt nat;
+   poolTotal: nat;
+   proofRequirements: text;
+   status: PledgeStatus;
+   title: text;
+ };
+type PledgeUpdate = 
+ record {
+   description: text;
+   mcTarget: opt nat;
+   newMedia: opt PledgeMedia;
+   title: text;
+ };
+type PledgeStatus = 
+ variant {
+   completed;
+   expired;
+   open;
+ };
+type PledgeMediaView = 
+ record {
+   link: opt text;
+   media: opt ExternalBlob;
+   mediaKind: text;
+   pledgeId: nat;
+ };
+type PledgeMedia = 
+ record {
+   link: opt text;
+   media: opt ExternalBlob;
+   mediaKind: text;
+ };
+type PledgeInput = 
+ record {
+   deadline: Timestamp;
+   description: text;
+   initialPool: nat;
+   mcTarget: opt nat;
+   proofRequirements: text;
+   title: text;
+ };
+type PledgeId = nat;
+type PledgeError = 
+ variant {
+   anonymous;
+   invalidAmount;
+   invalidInput: text;
+   notCreator;
+   notFound;
+   notOpen;
+   profileRequired;
+ };
+type PledgeDetail = 
+ record {
+   activity: vec ActivityView;
+   contributions: vec ContributionView;
+   pledge: PledgeView;
+ };
+type PendingLoad = 
+ record {
+   bountyType: BountyType;
+   createdAt: Timestamp;
+   creator: UserId;
+   description: text;
+   durationSeconds: nat;
+   fundingStatus: FundingStatus;
+   id: nat;
+   mcTarget: opt nat;
+   minLoad: nat;
+   proofRequirements: text;
+   title: text;
+ };
+type NotificationKind = 
+ variant {
+   bountyAccepted;
+   claimAvailable;
+   climaxReached;
+   contributionReceived;
+   deadlineSoon;
+   disputeFiled;
+   disputeResolved;
+   inspectionOpened;
+   moderationAction;
+   proofSubmitted;
+   verificationResult;
+ };
+type Notification = 
+ record {
+   bountyId: opt nat;
+   claimId: opt nat;
+   createdAt: Timestamp;
+   id: nat;
+   kind: NotificationKind;
+   message: text;
+   read: bool;
+   recipient: UserId;
+ };
+type ModerationStatus = 
+ variant {
+   hidden;
+   removed;
+   visible;
+ };
+type MilestoneUpdate = 
+ record {
+   description: opt text;
+   mcTarget: opt nat;
+   title: opt text;
+ };
+type MilestoneOverrideView = 
+ record {
+   description: opt text;
+   id: text;
+   mcTarget: opt nat;
+   title: opt text;
+ };
+type LoadMeUpInput = 
+ record {
+   description: text;
+   durationSeconds: nat;
+   mcTarget: opt nat;
+   minLoad: nat;
+   proofRequirements: text;
+   title: text;
+ };
+type JuryCase = 
+ record {
+   bountyTitle: text;
+   dispute: Dispute;
+   inspection: opt InspectionView;
+ };
+type InspectionView = 
+ record {
+   approvalBps: nat;
+   attempt: nat;
+   bountyId: nat;
+   closesAt: Timestamp;
+   disputeClosesAt: Timestamp;
+   disputes: vec Dispute;
+   eligibility: EligibilityPolicy;
+   finalNote: opt text;
+   finalOutcome: opt FinalOutcome;
+   finalizedAt: opt Timestamp;
+   id: nat;
+   isOpen: bool;
+   no: nat;
+   openedAt: Timestamp;
+   participant: UserId;
+   proposed: opt ProposedResult;
+   rules: InspectionRules;
+   totalVotes: nat;
+   withdrawn: bool;
+   yes: nat;
+ };
+type InspectionRules = 
+ record {
+   approvalBps: nat;
+   disputeWindowSeconds: nat;
+   minVotes: nat;
+   windowSeconds: nat;
+ };
+type FundingStatus = variant {awaitingVerifiedFunding;};
+type FinalOutcome = 
+ variant {
+   fail;
+   pass;
+ };
+type ExternalBlob = blob;
+type EscrowEntryKind = 
+ variant {
+   carryOver;
+   deposit;
+   refund;
+   release;
+ };
+type EscrowEntry = 
+ record {
+   account: UserId;
+   amount: nat;
+   bountyId: nat;
+   id: nat;
+   kind: EscrowEntryKind;
+   timestamp: Timestamp;
+ };
+type Error = 
+ variant {
+   AmbiguousAttribute: record {
+                         field: text;
+                         sources: vec text;
+                       };
+   FrontendOriginMismatch: record {
+                             expected: vec text;
+                             got: text;
+                           };
+   FrontendOriginsNotConfigured;
+   MalformedCandid;
+   MissingField: text;
+   MixedSsoSources: record {
+                      otherKeys: vec text;
+                      ssoKeys: vec text;
+                    };
+   NoAttributes;
+   Stale: record {ageNs: nat;};
+   UnknownNonce;
+   UntrustedSsoSource: record {domain: text;};
+ };
+type EligibilityPolicy = 
+ variant {
+   anySignedIn;
+   contributorsOnly;
+   minAccountAgeSeconds: nat;
+   profileRequired;
+ };
+type DisputeStatus = 
+ variant {
+   open;
+   resolved;
+ };
+type Dispute = 
+ record {
+   attempt: nat;
+   bountyId: nat;
+   createdAt: Timestamp;
+   filer: UserId;
+   id: nat;
+   inspectionId: nat;
+   reason: text;
+   resolutionNote: opt text;
+   resolvedAt: opt Timestamp;
+   status: DisputeStatus;
+ };
+type ContributorSummary = 
+ record {
+   contributor: UserId;
+   count: nat;
+   profile: opt PublicProfile;
+   total: nat;
+ };
+type ContributionView = 
+ record {
+   amount: nat;
+   contributor: UserId;
+   contributorUsername: opt text;
+   id: nat;
+   pledgeId: PledgeId;
+   timestamp: Timestamp;
+ };
+type ContributedBounty = 
+ record {
+   card: BountyCard;
+   totalContributed: nat;
+ };
+type ContentError = 
+ variant {
+   invalid: text;
+   notFound;
+   unauthorized;
+ };
+type CompletionInput = 
+ record {
+   note: text;
+   proofLink: opt text;
+   proofMedia: opt ExternalBlob;
+   proofMediaKind: opt text;
+ };
+type Completion = 
+ record {
+   completedAt: Timestamp;
+   jbbjEarned: nat;
+   mcAtCompletion: nat;
+   note: text;
+   proofLink: opt text;
+   proofMedia: opt ExternalBlob;
+   proofMediaKind: opt text;
+ };
+type ClaimStatus = 
+ variant {
+   claimable;
+   claimed;
+ };
+type ClaimKind = 
+ variant {
+   refund;
+   reward;
+ };
+type Claim = 
+ record {
+   amount: nat;
+   bountyId: nat;
+   bountyTitle: text;
+   claimedAt: opt Timestamp;
+   createdAt: Timestamp;
+   id: nat;
+   kind: ClaimKind;
+   owner: UserId;
+   status: ClaimStatus;
+ };
+type ChatPage = 
+ record {
+   hasMore: bool;
+   messages: vec ChatMessage;
+ };
+type ChatMessage = 
+ record {
+   author: UserId;
+   authorUsername: text;
+   channelId: text;
+   createdAt: Timestamp;
+   deleted: bool;
+   id: nat;
+   "text": text;
+ };
+type ChatError = 
+ variant {
+   anonymous;
+   duplicate;
+   emptyMessage;
+   invalidChannel;
+   messageTooLong;
+   notAdmin;
+   notFound;
+   profileRequired;
+   rateLimited;
+   tooFast;
+ };
+type Cell = 
+ record {
+   name: text;
+   value: Value;
+ };
+type BountyUpdateInput = 
+ record {
+   bountyType: BountyType;
+   description: text;
+   durationSeconds: nat;
+   mcTarget: opt nat;
+   proofRequirements: text;
+   reopenRule: ReopenRule;
+   title: text;
+ };
+type BountyType = 
+ variant {
+   immediate;
+   mcTriggered;
+ };
+type BountyStatus = 
+ variant {
+   active;
+   awaitingClimax;
+   awaitingFinalization;
+   cancelled;
+   completed;
+   disputed;
+   inInspection;
+   open;
+   proofSubmitted;
+   wentSoft;
+ };
+type BountyProof = 
+ record {
+   hidden: bool;
+   links: vec text;
+   media: vec ProofMedia;
+   submittedAt: Timestamp;
+   "text": text;
+ };
+type BountyInput = 
+ record {
+   bountyType: BountyType;
+   description: text;
+   durationSeconds: nat;
+   initialLoad: nat;
+   mcTarget: opt nat;
+   proofRequirements: text;
+   reopenRule: ReopenRule;
+   title: text;
+ };
+type BountyId = nat;
+type BountyError = 
+ variant {
+   alreadyClaimed;
+   alreadyVoted;
+   anonymous;
+   invalidAmount;
+   invalidInput: text;
+   invalidState: text;
+   moderated;
+   notEligible: text;
+   notFound;
+   profileRequired;
+   unauthorized;
+ };
+type BountyDetail = 
+ record {
+   attempts: vec AttemptView;
+   card: BountyCard;
+   completedAt: opt Timestamp;
+   contributions: vec BountyContributionView;
+   contributors: vec ContributorSummary;
+   currentAttempt: opt AttemptView;
+   finalOutcome: opt FinalOutcome;
+   finalizedAt: opt Timestamp;
+   frozenRules: opt RulesSnapshot;
+   loadReturned: bool;
+   mcAtCompletion: opt nat;
+   moderation: ModerationStatus;
+   proofRequirements: text;
+ };
+type BountyContributionView = 
+ record {
+   amount: nat;
+   bountyId: BountyId;
+   contributor: UserId;
+   contributorProfile: opt PublicProfile;
+   id: nat;
+   timestamp: Timestamp;
+ };
+type BountyCard = 
+ record {
+   attemptCount: nat;
+   bountyType: BountyType;
+   contributorCount: nat;
+   createdAt: Timestamp;
+   creator: UserId;
+   creatorProfile: opt PublicProfile;
+   currentDeadline: opt Timestamp;
+   description: text;
+   durationSeconds: nat;
+   finalOutcome: opt FinalOutcome;
+   id: BountyId;
+   isDemo: bool;
+   loadTotal: nat;
+   mcTarget: opt nat;
+   moderation: ModerationStatus;
+   participant: opt UserId;
+   participantProfile: opt PublicProfile;
+   recentAccepts: nat;
+   recentContributions: nat;
+   reopenRule: ReopenRule;
+   status: BountyStatus;
+   title: text;
+ };
+type BountyBoardStats = 
+ record {
+   activeAttempts: nat;
+   completedCount: nat;
+   demoMarketCap: nat;
+   openCount: nat;
+   totalLoad: nat;
+ };
+type AttemptView = 
+ record {
+   attempt: Attempt;
+   participantProfile: opt PublicProfile;
+ };
+type AttemptOutcome = 
+ variant {
+   completed;
+   inProgress;
+   wentSoft;
+ };
+type Attempt = 
+ record {
+   activatedAt: opt Timestamp;
+   deadline: opt Timestamp;
+   endedAt: opt Timestamp;
+   mcAtActivation: opt nat;
+   mcAtCompletion: opt nat;
+   outcome: AttemptOutcome;
+   participant: UserId;
+   proof: opt BountyProof;
+   rules: RulesSnapshot;
+   startedAt: Timestamp;
+ };
+type ActivityView = 
+ record {
+   actorId: UserId;
+   actorUsername: opt text;
+   amount: opt nat;
+   kind: ActivityKind;
+   timestamp: Timestamp;
+ };
+type ActivityKind = 
+ variant {
+   completed;
+   contributed;
+   created;
+ };
+type AcceptedBounty = 
+ record {
+   attempt: Attempt;
+   card: BountyCard;
+ };
+service : {
+  _immutableObjectStorageBlobsAreLive: (hashes: vec blob) -> (vec bool) query;
+  _immutableObjectStorageBlobsToDelete: () -> (vec blob) query;
+  _immutableObjectStorageConfirmBlobDeletion: (blobs: vec blob) -> ();
+  _immutableObjectStorageCreateCertificate: (blobHash: text) ->
+   (_ImmutableObjectStorageCreateCertificateResult);
+  _immutableObjectStorageRefillCashier: (refillInformation:
+   opt _ImmutableObjectStorageRefillInformation) ->
+   (_ImmutableObjectStorageRefillResult);
+  _immutableObjectStorageUpdateGatewayPrincipals: () -> ();
+  _initialize_access_control: () -> ();
+  _internet_identity_sign_in_finish: () -> (Result_13);
+  _internet_identity_sign_in_start: () -> (blob);
+  acceptProposal: (bountyId: nat) -> (Result_5);
+  addToTheLoad: (bountyId: nat, amount: nat) -> (Result);
+  approveBountyProof: (bountyId: nat) -> (Result);
+  approveTrack: (id: nat) -> (Result_3);
+  assignCallerUserRole: (user: principal, role: UserRole) -> ();
+  canCallerVote: (bountyId: nat) -> (VoteStatus) query;
+  cancelBounty: (bountyId: nat) -> (Result);
+  castVote: (bountyId: nat, satisfied: bool) -> (Result);
+  claimPayout: (claimId: nat) -> (Result_12);
+  completePledge: (pledgeId: nat, input: CompletionInput) -> (Result_11);
+  contributeToPledge: (pledgeId: nat, amount: nat) -> (Result_11);
+  createBounty: (input: BountyInput) -> (Result_5);
+  createLoadMeUp: (input: LoadMeUpInput) -> (Result_5);
+  createPledge: (input: PledgeInput) -> (Result_10);
+  createPledgeWithTeaser: (input: PledgeInput, teaser: opt PledgeMedia) ->
+   (Result_10);
+  createPost: (input: PostInput) -> (Result_1);
+  createProposal: (input: ProposalInput) -> (Result_5);
+  deleteChatMessage: (channelId: text, messageId: nat) -> (Result_9);
+  deletePledge: (pledgeId: nat) -> (Result_2);
+  deletePost: (id: nat) -> (Result_2);
+  dismissReport: (reportId: nat) -> (Result);
+  execute: (qJson: text) -> (Result__1) query;
+  fileDispute: (bountyId: nat, reason: text) -> (Result_5);
+  finalizeInspection: (bountyId: nat, pass: bool, note: text) -> (Result);
+  getApiDoc: () -> (text) query;
+  getBountiesForProfile: (username: text) -> (opt ProfileBounties) query;
+  getBounty: (bountyId: nat) -> (opt BountyDetail) query;
+  getBountyBoardStats: () -> (BountyBoardStats) query;
+  getCallerProfile: () -> (opt Profile) query;
+  getCallerUserRole: () -> (UserRole) query;
+  getChatLatest: (channelId: text, afterId: opt nat) ->
+   (vec ChatMessage) query;
+  getDemoMarketCap: () -> (nat) query;
+  getEligibilityPolicy: () -> (EligibilityPolicy) query;
+  getEscrowLedger: (bountyId: nat) -> (vec EscrowEntry) query;
+  getHard: (bountyId: nat) -> (Result);
+  getInspection: (bountyId: nat) -> (opt InspectionView) query;
+  getInspectionConfig: () -> (InspectionRules) query;
+  getInspectionHistory: (bountyId: nat) -> (vec InspectionView) query;
+  getPledge: (id: nat) -> (opt PledgeDetail) query;
+  getPost: (id: nat) -> (opt PostView) query;
+  getProfileActivity: (username: text) -> (opt ProfileActivity) query;
+  getProfileByUsername: (username: text) -> (opt Profile) query;
+  getSettlementConfig: () -> (SettlementConfig) query;
+  getUnreadNotificationCount: () -> (nat) query;
+  hideBounty: (bountyId: nat) -> (Result);
+  hideMilestone: (id: text) -> (Result_2);
+  hideProof: (bountyId: nat, attempt: nat) -> (Result);
+  isCallerAdmin: () -> (bool) query;
+  isUsernameAvailable: (username: text) -> (bool) query;
+  listAllTracks: () -> (Result_8) query;
+  listApprovedTracks: () -> (vec Track) query;
+  listBounties: () -> (vec BountyCard) query;
+  listChatMessages: (channelId: text, beforeId: opt nat, limit: nat) ->
+   (ChatPage) query;
+  listHiddenMilestones: () -> (vec text) query;
+  listJuryQueue: () -> (vec JuryCase) query;
+  listMilestoneOverrides: () -> (vec MilestoneOverrideView) query;
+  listMyClaims: () -> (vec Claim) query;
+  listMyNotifications: () -> (vec Notification) query;
+  listMyPendingLoads: () -> (vec PendingLoad) query;
+  listMyTracks: () -> (vec Track) query;
+  listOpenProposals: () -> (vec BountyCard) query;
+  listPendingTracks: () -> (Result_8) query;
+  listPledgeMedia: () -> (vec PledgeMediaView) query;
+  listPledges: () -> (vec PledgeView) query;
+  listPosts: () -> (vec PostView) query;
+  listReports: () -> (vec ReportView) query;
+  markAllNotificationsRead: () -> (nat);
+  markNotificationRead: (id: nat) -> (bool);
+  postChatMessage: (channelId: text, "text": text) -> (Result_7);
+  rejectBountyProof: (bountyId: nat) -> (Result);
+  rejectTrack: (id: nat) -> (Result_3);
+  removeBounty: (bountyId: nat) -> (Result);
+  removeTrack: (id: nat) -> (Result_6);
+  reopenBounty: (bountyId: nat) -> (Result);
+  reportContent: (target: ReportTarget, category: ReportCategory, details:
+   text) -> (Result_5);
+  resolveDispute: (disputeId: nat, note: text) -> (Result);
+  saveCallerProfile: (input: ProfileInput) -> (Result_4);
+  schema: () -> (text) query;
+  setDemoMarketCap: (newMc: nat) -> (Result);
+  setEligibilityPolicy: (policy: EligibilityPolicy) -> (Result);
+  setInspectionConfig: (rules: InspectionRules) -> (Result);
+  setPledgeTeaser: (pledgeId: nat, teaser: opt PledgeMedia) -> (Result_2);
+  setSettlementConfig: (ledgerCanisterId: opt text, standard: opt text) ->
+   (Result);
+  submitBountyProof: (bountyId: nat, input: ProofInput) -> (Result);
+  submitTrack: (input: TrackInput) -> (Result_3);
+  unhideBounty: (bountyId: nat) -> (Result);
+  updateBounty: (bountyId: nat, input: BountyUpdateInput) -> (Result);
+  updateMilestone: (id: text, update: MilestoneUpdate) -> (Result_2);
+  updatePledge: (pledgeId: nat, update: PledgeUpdate) -> (Result_2);
+  updatePost: (id: nat, update: PostUpdate) -> (Result_1);
+  withdrawProof: (bountyId: nat) -> (Result);
+}
