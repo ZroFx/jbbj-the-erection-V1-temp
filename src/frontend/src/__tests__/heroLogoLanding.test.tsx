@@ -12,9 +12,14 @@ import {
 import { HeroBranding } from "../components/ascension/HeroBranding";
 import { heroScale } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 vi.mock(
   "@caffeineai/core-infrastructure",
@@ -27,9 +32,13 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetAscensionStore();
+  resetSpatialNav();
   resetInfra();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 /**
  * Characterization baseline for the accepted requirement: the landing page hero
@@ -117,16 +126,20 @@ describe("landing page hero logo scroll behavior (cover)", () => {
     expect(logoScale()).toBe(1);
   });
 
-  it("fades the hero logo out as the ascent begins and restores it at the top", async () => {
+  it("keeps the hero logo visible on JBBJ at any progress and fades it on other tabs", async () => {
     renderWithRouter(AscensionPage);
     await screen.findByTestId("layer-foreground");
 
-    const logo = screen.getByTestId("hero-logo");
-    const root = logo.closest("[style*='opacity']") as HTMLElement | null;
+    // Scroll fade lives on the outer hero root, above the JBBJ tab crossfade wrapper.
+    const root = screen.getByTestId("jbbj-tab").parentElement;
     expect(root).not.toBeNull();
     expect(Number(root?.style.opacity)).toBe(1);
 
+    // JBBJ ignores the scroll fade so the logo stays visible after a race.
     setProgress(0.05);
+    expect(Number(root?.style.opacity)).toBe(1);
+
+    act(() => goToSection("mission"));
     expect(Number(root?.style.opacity)).toBe(0);
 
     setProgress(0);

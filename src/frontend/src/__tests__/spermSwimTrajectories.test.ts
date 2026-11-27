@@ -270,19 +270,23 @@ type Vec4 = { x: number; y: number; z: number; w: number };
 interface GlslPort {
   swimPose(A: Vec4, B: Vec4, C: Vec4, E: Vec4, t: number): number[];
   tailLateral(s: number, tt: number, A: Vec4, B: Vec4, C: Vec4): number;
+  turnLag(s: number, size: number, turn: number): number;
+  /** Current value of the global `gPathTurn` written by the last swimPose call. */
+  pathTurn(): number;
 }
 
 /**
  * Mechanically translate the SWIM_GLSL helper source to JavaScript (types,
  * constructors and a few builtins only) so the real shader text is evaluated
  * numerically. Fails loudly if the shader uses constructs this translation
- * does not understand, instead of silently skipping the check.
+ * does not understand, instead of silently skipping the check. The module-level
+ * `float gPathTurn` global becomes a closure variable that swimPose writes.
  */
 function compileSwimGlsl(): GlslPort {
   let src = SWIM_GLSL.replace(/\/\/.*$/gm, "");
   src = src.replace(/const float (\w+) = ([^;]+);/g, "const $1 = $2;");
   src = src.replace(
-    /(?:vec3|float) (swimPose|tailLateral)\(([^)]*)\)/g,
+    /(?:vec3|float) (swimPose|tailLateral|turnLag)\(([^)]*)\)/g,
     (_m, name: string, params: string) =>
       `function ${name}(${params.replace(/(?:float|vec4)\s+/g, "")})`,
   );
@@ -300,14 +304,18 @@ function compileSwimGlsl(): GlslPort {
     "cos",
     "atan",
     "pow",
+    "max",
+    "abs",
     "scaled",
-    `${src}\nreturn { swimPose, tailLateral };`,
+    `${src}\nreturn { swimPose, tailLateral, turnLag, pathTurn: () => gPathTurn };`,
   );
   return factory(
     Math.sin,
     Math.cos,
     Math.atan2,
     Math.pow,
+    Math.max,
+    Math.abs,
     (k: number, x: number, y: number) => [k * x, k * y],
   ) as GlslPort;
 }
@@ -355,6 +363,58 @@ describe("GLSL swimPose agrees with the TypeScript swimPoseCore", () => {
       }
     }
     expect(compared).toBeGreaterThan(100);
+  });
+
+  it("writes gPathTurn equal to the heading rate of the path and keeps turnLag bounded", () => {
+    const H = 1e-5;
+    let checked = 0;
+    for (const layer of LAYER_NAMES) {
+      for (const { chunk, i } of sampleSwimmers(layer).slice(0, 6)) {
+        const f = (k: number) => field(chunk, k, i);
+        const A = {
+          x: f(FIELD.homeX),
+          y: f(FIELD.homeY),
+          z: f(FIELD.size),
+          w: f(FIELD.heading),
+        };
+        const B = {
+          x: f(FIELD.speed),
+          y: f(FIELD.phase),
+          z: f(FIELD.phase2),
+          w: f(FIELD.curveRate),
+        };
+        const C = {
+          x: f(FIELD.amp1),
+          y: f(FIELD.tailFreq),
+          z: f(FIELD.tailAmp),
+          w: f(FIELD.tailWaves),
+        };
+        const E = {
+          x: f(FIELD.amp2),
+          y: f(FIELD.ratio1),
+          z: f(FIELD.ratio2),
+          w: f(FIELD.reach),
+        };
+        for (const t of [0.5, 5.1, 27.3]) {
+          const before = glsl.swimPose(A, B, C, E, t - H)[2];
+          const after = glsl.swimPose(A, B, C, E, t + H)[2];
+          glsl.swimPose(A, B, C, E, t);
+          const turn = glsl.pathTurn();
+          const rate = angleDiff(after, before) / (2 * H);
+          expect(Number.isFinite(turn)).toBe(true);
+          expect(turn).toBeCloseTo(rate, 2);
+          // Tail follow-through: zero at the neck, opposite the turn, bounded.
+          expect(glsl.turnLag(0, A.z, turn)).toBeCloseTo(0, 9);
+          const lag = glsl.turnLag(1, A.z, turn);
+          expect(Math.abs(lag)).toBeLessThan(A.z);
+          if (Math.abs(turn) > 1e-6) {
+            expect(Math.sign(lag)).toBe(-Math.sign(turn));
+          }
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 
   it("matches the tail lateral offset", () => {

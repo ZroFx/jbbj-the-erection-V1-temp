@@ -2,7 +2,7 @@
 type AccessControlState__201339279 =
   {
     var adminAssigned : Bool;
-    userRoles : Map__230067015<Principal, UserRole__91647283>
+    userRoles : Map__175655829<Principal, UserRole__91647283>
   };
 type ActivityEvent__741654219 =
   {
@@ -242,9 +242,9 @@ type ChatMessage__580254100 =
   };
 type ChatState__106197709 =
   {
-    activity : Map__230067015<Principal, UserActivity__1040681734>;
-    channels : Map__230067015<Text, List__836382695<Nat>>;
-    messages : Map__230067015<Nat, ChatMessage__580254100>;
+    activity : Map__175655829<Principal, UserActivity__1040681734>;
+    channels : Map__175655829<Text, List__837846721<Nat>>;
+    messages : Map__175655829<Nat, ChatMessage__580254100>;
     var nextId : Nat
   };
 type ClaimKind__257278633 = {#refund; #reward};
@@ -297,11 +297,11 @@ type Completion__931379000 =
   };
 type ContentState__287354591 =
   {
-    hiddenMilestones : Set__70493310<Text>;
-    milestoneOverrides : Map__230067015<Text, MilestoneOverride__557789752>;
+    hiddenMilestones : Set__1052680779<Text>;
+    milestoneOverrides : Map__175655829<Text, MilestoneOverride__557789752>;
     var nextPostId : Nat;
-    pledgeMedia : Map__230067015<Nat, PledgeMedia__914393993>;
-    posts : Map__230067015<Nat, Post__572741046>
+    pledgeMedia : Map__175655829<Nat, PledgeMedia__914393993>;
+    posts : Map__175655829<Nat, Post__572741046>
   };
 type Contribution__168837124 =
   {
@@ -319,8 +319,9 @@ type Contribution__723565423 =
     pledgeId : Nat;
     timestamp : Int
   };
-type Data__44217153<K, V> = {var count : Nat__227979830; kvs : [var ?(K, V)]};
-type Data__846125122<T> = {var count : Nat__227979830; elements : [var ?T]};
+type Data__1012705489<T> = {var count : Nat__565224867; elements : [var ?T]};
+type Data__1061330525<K, V> =
+  {var count : Nat__565224867; kvs : [var ?(K, V)]};
 type DisputeStatus__630514591 = {#open; #resolved};
 type DisputeStatus__792783490 = {#open; #resolved};
 type Dispute__140817739 =
@@ -385,8 +386,8 @@ type EscrowEntry__637888762 =
   };
 type EscrowState__191842804 =
   {
-    claims : Map__230067015<Nat, Claim__1839447>;
-    ledger : List__836382695<EscrowEntry__140109412>;
+    claims : Map__175655829<Nat, Claim__1839447>;
+    ledger : List__837846721<EscrowEntry__140109412>;
     var nextClaimId : Nat;
     var nextEntryId : Nat
   };
@@ -410,8 +411,8 @@ type InspectionRules__939491945 =
   };
 type InspectionState__92131780 =
   {
-    disputes : Map__230067015<Nat, Dispute__140817739>;
-    inspections : Map__230067015<Nat, Inspection__601648792>;
+    disputes : Map__175655829<Nat, Dispute__140817739>;
+    inspections : Map__175655829<Nat, Inspection__601648792>;
     var nextDisputeId : Nat;
     var nextInspectionId : Nat
   };
@@ -449,57 +450,57 @@ type Inspection__601648792 =
     votes : [Vote__93636342];
     withdrawn : Bool
   };
-type Internal__23036296<T> =
-  {children : [var ?Node__620761243<T>]; data : Data__846125122<T>};
-type Internal__283199666<K, V> =
-  {children : [var ?Node__204828119<K, V>]; data : Data__44217153<K, V>};
-type Leaf__598469445<K, V> = {data : Data__44217153<K, V>};
-type Leaf__948582970<T> = {data : Data__846125122<T>};
-type List__355132335<T> =
+type Internal__1027873607<T> =
+  {children : [var ?Node__467501754<T>]; data : Data__1012705489<T>};
+type Internal__1060388275<K, V> =
+  {children : [var ?Node__1010487028<K, V>]; data : Data__1061330525<K, V>};
+type Leaf__537180585<T> = {data : Data__1012705489<T>};
+type Leaf__8515789<K, V> = {data : Data__1061330525<K, V>};
+type List__837846721<T> = List__931548990<T>;
+type List__931548990<T> =
   {
-    var blockIndex : Nat__227979830;
+    var blockIndex : Nat__565224867;
     var blocks : [var [var ?T]];
-    var elementIndex : Nat__227979830
+    var elementIndex : Nat__565224867
   };
-type List__836382695<T> = List__355132335<T>;
 type LoadState__265438480 =
-  {var nextId : Nat; pending : Map__230067015<Nat, PendingLoad__1023510927>};
-type Map__230067015<K, V> = Map__405889023<K, V>;
-type Map__405889023<K, V> = Map__603270868<K, V>;
-type Map__603270868<K, V> =
-  {var root : Node__204828119<K, V>; var size : Nat__227979830};
+  {var nextId : Nat; pending : Map__175655829<Nat, PendingLoad__1023510927>};
+type Map__175655829<K, V> = Map__975833162<K, V>;
+type Map__925935234<K, V> =
+  {var root : Node__1010487028<K, V>; var size : Nat__565224867};
+type Map__975833162<K, V> = Map__925935234<K, V>;
 type MilestoneOverride__557789752 =
   {description : ?Text; mcTarget : ?Nat; title : ?Text};
 type MilestoneOverride__94660349 =
   {description : ?Text; mcTarget : ?Nat; title : ?Text};
 type ModerationState__559358059 =
-  {var nextReportId : Nat; reports : Map__230067015<Nat, Report__1014791960>};
+  {var nextReportId : Nat; reports : Map__175655829<Nat, Report__1014791960>};
 type ModerationStatus__629582999 = {#hidden; #removed; #visible};
 type ModerationStatus__841907642 = {#hidden; #removed; #visible};
-type Nat__227979830 = Nat__920180692;
+type Nat__565224867 = Nat__920180692;
 type Nat__920180692 = Nat;
 type NewActor__120689860 =
   {
-    activity : List__836382695<ActivityEvent__741654219>;
-    contributions : List__836382695<Contribution__723565423>;
+    activity : List__837846721<ActivityEvent__741654219>;
+    contributions : List__837846721<Contribution__723565423>;
     pledgeState : PledgeState__250269536;
-    pledges : Map__230067015<Nat, Pledge__982684702>;
-    profiles : Map__230067015<Principal, Profile__12236734>;
-    usernames : Map__230067015<Text, Principal>
+    pledges : Map__175655829<Nat, Pledge__982684702>;
+    profiles : Map__175655829<Principal, Profile__12236734>;
+    usernames : Map__175655829<Text, Principal>
   };
 type NewActor__385504705 = {contentState : ContentState__287354591};
 type NewActor__50754143 =
   {
-    bounties : Map__230067015<Nat, Bounty__816816416>;
-    bountyContributions : List__836382695<BountyContribution__538882247>;
+    bounties : Map__175655829<Nat, Bounty__816816416>;
+    bountyContributions : List__837846721<BountyContribution__538882247>;
     bountyState : BountyState__378561067
   };
 type NewActor__592872083 =
   {chatState : ChatState__106197709; radioState : RadioState__278537720};
 type NewActor__594235297 =
   {
-    bounties : Map__230067015<Nat, Bounty__20695883>;
-    bountyContributions : List__836382695<BountyContribution__876203597>;
+    bounties : Map__175655829<Nat, Bounty__20695883>;
+    bountyContributions : List__837846721<BountyContribution__876203597>;
     escrowState : EscrowState__191842804;
     inspectionState : InspectionState__92131780;
     moderationState : ModerationState__559358059;
@@ -509,10 +510,10 @@ type NewActor__594235297 =
 type NewActor__763229065 = {loadState : LoadState__265438480};
 type NewActor__769816496 =
   {accessControlState : AccessControlState__201339279};
-type Node__204828119<K, V> =
-  {#internal : Internal__283199666<K, V>; #leaf : Leaf__598469445<K, V>};
-type Node__620761243<T> =
-  {#internal : Internal__23036296<T>; #leaf : Leaf__948582970<T>};
+type Node__1010487028<K, V> =
+  {#internal : Internal__1060388275<K, V>; #leaf : Leaf__8515789<K, V>};
+type Node__467501754<T> =
+  {#internal : Internal__1027873607<T>; #leaf : Leaf__537180585<T>};
 type NotificationKind__460341315 =
   {
     #bountyAccepted;
@@ -543,8 +544,8 @@ type NotificationKind__631533211 =
   };
 type NotificationState__29424724 =
   {
-    deadlineWarned : Map__230067015<Nat, Nat>;
-    items : Map__230067015<Nat, Notification__849597853>;
+    deadlineWarned : Map__175655829<Nat, Nat>;
+    items : Map__175655829<Nat, Notification__849597853>;
     var nextId : Nat
   };
 type Notification__264708741 =
@@ -576,8 +577,8 @@ type OldActor__520234089 = {};
 type OldActor__659015430 = {};
 type OldActor__886822382 =
   {
-    bounties : Map__230067015<Nat, OldBounty__989610022>;
-    bountyContributions : List__836382695<BountyContribution__876203597>
+    bounties : Map__175655829<Nat, OldBounty__989610022>;
+    bountyContributions : List__837846721<BountyContribution__876203597>
   };
 type OldActor__924191747 = {};
 type OldAttempt__537594250 =
@@ -766,7 +767,7 @@ type ProposedResult__252373563 =
 type ProposedResult__539129411 =
   {#inconclusive; #proposedFail; #proposedPass};
 type RadioState__278537720 =
-  {var nextId : Nat; tracks : Map__230067015<Nat, Track__1016682534>};
+  {var nextId : Nat; tracks : Map__175655829<Nat, Track__1016682534>};
 type ReopenRule__108755582 = {#autoReopen; #creatorMayReopen; #noReopen};
 type ReopenRule__147343895 = {#autoReopen; #creatorMayReopen; #noReopen};
 type ReopenRule__23617157 = {#autoReopen; #creatorMayReopen; #noReopen};
@@ -834,9 +835,9 @@ type RulesSnapshot__890859503 =
     reopenRule : ReopenRule__108755582;
     title : Text
   };
-type Set__1053317950<T> =
-  {var root : Node__620761243<T>; var size : Nat__227979830};
-type Set__70493310<T> = Set__1053317950<T>;
+type Set__1052680779<T> = Set__753738869<T>;
+type Set__753738869<T> =
+  {var root : Node__467501754<T>; var size : Nat__565224867};
 type SettingsState__625218798 =
   {
     var eligibility : EligibilityPolicy__13470997;
@@ -927,75 +928,75 @@ actor  {
   stable accessControlState :
     {
       var adminAssigned : Bool;
-      userRoles : Map__230067015<Principal, UserRole__91647283>
+      userRoles : Map__175655829<Principal, UserRole__91647283>
     };
   stable activity :
     {
-      var blockIndex : Nat__227979830;
+      var blockIndex : Nat__565224867;
       var blocks : [var [var ?ActivityEvent__923410895]];
-      var elementIndex : Nat__227979830
+      var elementIndex : Nat__565224867
     };
   stable bounties :
     {
-      var root : Node__204828119<Nat, Bounty__918903421>;
-      var size : Nat__227979830
+      var root : Node__1010487028<Nat, Bounty__918903421>;
+      var size : Nat__565224867
     };
   stable bountyContributions :
     {
-      var blockIndex : Nat__227979830;
+      var blockIndex : Nat__565224867;
       var blocks : [var [var ?BountyContribution__924624220]];
-      var elementIndex : Nat__227979830
+      var elementIndex : Nat__565224867
     };
   stable bountyState : {var nextBountyId : Nat; var nextContributionId : Nat};
   stable chatState :
     {
-      activity : Map__230067015<UserId__158757552, UserActivity__494906358>;
-      channels : Map__230067015<Text, List__836382695<Nat>>;
-      messages : Map__230067015<Nat, ChatMessage__559859432>;
+      activity : Map__175655829<UserId__158757552, UserActivity__494906358>;
+      channels : Map__175655829<Text, List__837846721<Nat>>;
+      messages : Map__175655829<Nat, ChatMessage__559859432>;
       var nextId : Nat
     };
   stable contentState :
     {
-      hiddenMilestones : Set__70493310<Text>;
-      milestoneOverrides : Map__230067015<Text, MilestoneOverride__94660349>;
+      hiddenMilestones : Set__1052680779<Text>;
+      milestoneOverrides : Map__175655829<Text, MilestoneOverride__94660349>;
       var nextPostId : Nat;
-      pledgeMedia : Map__230067015<Nat, PledgeMedia__763552051>;
-      posts : Map__230067015<Nat, Post__698573316>
+      pledgeMedia : Map__175655829<Nat, PledgeMedia__763552051>;
+      posts : Map__175655829<Nat, Post__698573316>
     };
   stable contributions :
     {
-      var blockIndex : Nat__227979830;
+      var blockIndex : Nat__565224867;
       var blocks : [var [var ?Contribution__168837124]];
-      var elementIndex : Nat__227979830
+      var elementIndex : Nat__565224867
     };
   stable escrowState :
     {
-      claims : Map__230067015<Nat, Claim__973589249>;
-      ledger : List__836382695<EscrowEntry__637888762>;
+      claims : Map__175655829<Nat, Claim__973589249>;
+      ledger : List__837846721<EscrowEntry__637888762>;
       var nextClaimId : Nat;
       var nextEntryId : Nat
     };
   stable inspectionState :
     {
-      disputes : Map__230067015<Nat, Dispute__497840178>;
-      inspections : Map__230067015<Nat, Inspection__1035200897>;
+      disputes : Map__175655829<Nat, Dispute__497840178>;
+      inspections : Map__175655829<Nat, Inspection__1035200897>;
       var nextDisputeId : Nat;
       var nextInspectionId : Nat
     };
   stable loadState :
     {
       var nextId : Nat;
-      pending : Map__230067015<Nat, PendingLoad__1066905759>
+      pending : Map__175655829<Nat, PendingLoad__1066905759>
     };
   stable moderationState :
     {
       var nextReportId : Nat;
-      reports : Map__230067015<Nat, Report__965411382>
+      reports : Map__175655829<Nat, Report__965411382>
     };
   stable notificationState :
     {
-      deadlineWarned : Map__230067015<Nat, Nat>;
-      items : Map__230067015<Nat, Notification__264708741>;
+      deadlineWarned : Map__175655829<Nat, Nat>;
+      items : Map__175655829<Nat, Notification__264708741>;
       var nextId : Nat
     };
   stable pledgeState :
@@ -1006,16 +1007,16 @@ actor  {
     };
   stable pledges :
     {
-      var root : Node__204828119<Nat, Pledge__36641770>;
-      var size : Nat__227979830
+      var root : Node__1010487028<Nat, Pledge__36641770>;
+      var size : Nat__565224867
     };
   stable profiles :
     {
-      var root : Node__204828119<Principal, Profile__469549097>;
-      var size : Nat__227979830
+      var root : Node__1010487028<Principal, Profile__469549097>;
+      var size : Nat__565224867
     };
   stable radioState :
-    {var nextId : Nat; tracks : Map__230067015<Nat, Track__527338501>};
+    {var nextId : Nat; tracks : Map__175655829<Nat, Track__527338501>};
   stable settingsState :
     {
       var eligibility : EligibilityPolicy__505955383;
@@ -1023,5 +1024,5 @@ actor  {
       var settlement : SettlementConfig__711408157
     };
   stable usernames :
-    {var root : Node__204828119<Text, Principal>; var size : Nat__227979830}
+    {var root : Node__1010487028<Text, Principal>; var size : Nat__565224867}
 };

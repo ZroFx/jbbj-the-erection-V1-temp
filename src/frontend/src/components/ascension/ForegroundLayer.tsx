@@ -7,9 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import { useScrollFrame } from "../../hooks/useAscensionController";
-import { ASCENSION_CONFIG as C } from "../../lib/ascension/config";
+import { useCameraOffset } from "../../lib/ascension/cameraController";
+import {
+  ASCENSION_CONFIG as C,
+  CAMERA_PARALLAX,
+} from "../../lib/ascension/config";
 import { progressToParallaxOffset } from "../../lib/ascension/scale";
 import {
   SCENE_DEPTH,
@@ -18,6 +21,7 @@ import {
 } from "../../lib/ascension/sceneOffset";
 import { markSceneReady } from "../../lib/ascension/sceneReady";
 import { useAscensionStore } from "../../lib/ascension/store";
+import { useSpatialNavStore } from "../../lib/ui/spatialNavStore";
 import { HeroBranding } from "./HeroBranding";
 import { SpermBoundary } from "./sperm/SpermBoundary";
 import { hasWebGL } from "./sperm/webglSupport";
@@ -54,8 +58,10 @@ function HeroFromStore() {
 
 /**
  * Far swimmer canvas, rendered as its own fixed layer between the stationary
- * background (z-0) and the timeline (z-10) so the small swimmers pass behind
- * the timeline. Same field, props and clocks as before; it never blocks input.
+ * background (z-0) and the content plane (z-10) so the small swimmers pass
+ * behind it. Its vertical camera parallax is the slowest (CAMERA_PARALLAX.far,
+ * applied as a scroll offset inside the canvas). It is mounted once and never
+ * keyed on the active tab; it never blocks input.
  */
 export const FarSwimmerLayer = memo(function FarSwimmerLayer({
   viewportHeight,
@@ -108,10 +114,67 @@ export const FarSwimmerLayer = memo(function FarSwimmerLayer({
 });
 
 /**
- * Layer 3 — foreground. The mid swimmer canvas sits above the hero; neither
- * blocks input. The far swimmer canvas lives in FarSwimmerLayer, behind the timeline. Its props only change with the
- * viewport: the depth wrappers are moved imperatively from the shared scroll
- * snapshot, never through a per-frame React render.
+ * Mid swimmer canvas = the NEAR large swimmers: its own fixed layer in front of
+ * the content plane (z-10, ERECTION timeline and MISSION race plane) and behind
+ * the hero (z-20). Its vertical camera parallax is the fastest
+ * (CAMERA_PARALLAX.near, applied as a scroll offset inside the canvas), so far
+ * < plane < near in response to camera Y, matching the z-order. It never
+ * blocks input. The racer, race world and race HUD are portalled to
+ * document.body above the whole page, so they stay above it. Horizontally it
+ * shifts at the timeline depth. Mounted once, never keyed on the active tab.
+ */
+export const MidSwimmerLayer = memo(function MidSwimmerLayer({
+  viewportHeight,
+}: Props) {
+  const [webgl, setWebgl] = useState(hasWebGL);
+  const shiftRef = useRef<HTMLDivElement>(null);
+  const overscan = useSceneOverscan(SCENE_DEPTH.timeline);
+  useSceneOffset(shiftRef, SCENE_DEPTH.timeline);
+
+  // Without WebGL no swimmers will ever render; don't make the gate wait.
+  useEffect(() => {
+    if (webgl) return;
+    markSceneReady("swimmers-mid");
+  }, [webgl]);
+
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="layer-foreground-mid"
+      className="pointer-events-none fixed inset-0 z-[15] select-none overflow-clip"
+    >
+      <div
+        ref={shiftRef}
+        data-testid="sperm-field-mid"
+        data-ocid="layer.swimmers_mid.canvas_target"
+        data-sperm-layers={webgl ? "mid" : undefined}
+        className="pointer-events-none absolute inset-y-0 will-change-transform"
+        style={{ left: -overscan, right: -overscan }}
+      >
+        {webgl && (
+          <SpermBoundary onError={() => setWebgl(false)}>
+            <Suspense fallback={null}>
+              <SpermField
+                layers={MID_LAYERS}
+                viewportHeight={viewportHeight}
+                overscanPx={overscan * 2}
+              />
+            </Suspense>
+          </SpermBoundary>
+        )}
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Layer 3 — foreground: the hero logo only, painted IN FRONT of the timeline,
+ * so its depth wrappers move faster than the rail (near wrapper 6x; the empty
+ * mid/far wrappers 4x/2.4x keep far < mid < near like their z order). Both
+ * swimmer canvases live behind the timeline (FarSwimmerLayer,
+ * MidSwimmerLayer). Its props only change with the viewport: the depth
+ * wrappers are moved imperatively from the shared scroll snapshot, never
+ * through a per-frame React render.
  */
 export const ForegroundLayer = memo(function ForegroundLayer({
   viewportHeight,
@@ -133,9 +196,17 @@ export const ForegroundLayer = memo(function ForegroundLayer({
       );
       // Elastic overscroll (px) is added unscaled so every layer moves together.
       const over = s.overscroll ?? 0;
+      // The JBBJ tab pins the hero wrapper to the page origin so the logo stays
+      // in view whatever the camera does (e.g. after a race); the camera itself
+      // is left untouched.
+      const pinHero = useSpatialNavStore.getState().mainSection === "jbbj";
       for (const spec of DEPTHS) {
         const el = depthRefs.current[spec.id];
         if (el) {
+          if (spec.withHero && pinHero) {
+            el.style.transform = "translate3d(0, 0px, 0)";
+            continue;
+          }
           const ratio = speeds[spec.speedIndex] / maxSpeed;
           el.style.transform = `translate3d(0, ${offset * ratio + over}px, 0)`;
         }
@@ -144,27 +215,29 @@ export const ForegroundLayer = memo(function ForegroundLayer({
     [viewportHeight, speeds, maxSpeed],
   );
   useScrollFrame(applyScroll);
+  // Re-apply on tab change: the scroll snapshot may not publish a new frame.
+  useEffect(() => {
+    let prev = useSpatialNavStore.getState().mainSection;
+    return useSpatialNavStore.subscribe((state) => {
+      if (state.mainSection === prev) return;
+      prev = state.mainSection;
+      applyScroll(useAscensionStore.getState());
+    });
+  }, [applyScroll]);
   // Full travel (px) of the deepest-reference (fastest) sub-layer.
   const fullTravel = progressToParallaxOffset(1, viewportHeight, multiplier);
-  const [webgl, setWebgl] = useState(hasWebGL);
   const heroShiftRef = useRef<HTMLDivElement>(null);
-  const midShiftRef = useRef<HTMLDivElement>(null);
-  const midOverscan = useSceneOverscan(SCENE_DEPTH.mid);
   // The hero group (logo, hover zones, chart) shifts as one element, so every
   // part of it stays aligned each frame; the near wrapper keeps the vertical
   // scroll transform.
   useSceneOffset(heroShiftRef, SCENE_DEPTH.hero);
-  useSceneOffset(midShiftRef, SCENE_DEPTH.mid);
-
-  // Without WebGL no swimmers will ever render; don't make the gate wait.
-  useEffect(() => {
-    if (webgl) return;
-    markSceneReady("swimmers-mid");
-  }, [webgl]);
+  // The hero title lives at the JBBJ centre anchor of the vertical world: it
+  // rides the shared camera (glides up as the camera reaches the information
+  // section) on the world-locked centre plane.
+  useCameraOffset(heroShiftRef, CAMERA_PARALLAX.center, 0);
 
   return (
     <div
-      aria-hidden="true"
       data-testid="layer-foreground"
       data-ocid="layer.foreground.section"
       className="pointer-events-none fixed inset-0 z-20 select-none overflow-clip"
@@ -179,6 +252,7 @@ export const ForegroundLayer = memo(function ForegroundLayer({
               depthRefs.current[spec.id] = el;
             }}
             data-depth={spec.id}
+            aria-hidden={spec.withHero ? undefined : true}
             className={`absolute inset-x-0 will-change-transform ${spec.z}`}
             style={{
               top: -travel,
@@ -198,37 +272,6 @@ export const ForegroundLayer = memo(function ForegroundLayer({
           </div>
         );
       })}
-      {/* The mid canvas is portalled out so it can paint above the chat drawer
-          (z-[38]) yet below the radio dock and header; it never takes input. */}
-      {createPortal(
-        <div
-          aria-hidden="true"
-          data-testid="layer-foreground-mid"
-          className="pointer-events-none fixed inset-0 z-[39] select-none overflow-clip"
-        >
-          <div
-            ref={midShiftRef}
-            data-testid="sperm-field-mid"
-            data-ocid="layer.swimmers_mid.canvas_target"
-            data-sperm-layers={webgl ? "mid" : undefined}
-            className="pointer-events-none absolute inset-y-0 will-change-transform"
-            style={{ left: -midOverscan, right: -midOverscan }}
-          >
-            {webgl && (
-              <SpermBoundary onError={() => setWebgl(false)}>
-                <Suspense fallback={null}>
-                  <SpermField
-                    layers={MID_LAYERS}
-                    viewportHeight={viewportHeight}
-                    overscanPx={midOverscan * 2}
-                  />
-                </Suspense>
-              </SpermBoundary>
-            )}
-          </div>
-        </div>,
-        document.body,
-      )}
     </div>
   );
 });

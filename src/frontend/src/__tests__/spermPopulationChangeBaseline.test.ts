@@ -38,9 +38,9 @@ describe("far population, layer set and schooling constants stay put", () => {
   it("keeps the far population (177.5), chunk size and parallax", () => {
     expect(LAYER_CONFIGS.far.targetCount).toBe(177.5);
     expect(LAYER_CONFIGS.far.chunkSize).toBe(900);
-    expect(LAYER_CONFIGS.far.parallax).toBe(1);
+    expect(LAYER_CONFIGS.far.parallax).toBe(0.2);
     expect(LAYER_CONFIGS.mid.chunkSize).toBe(1200);
-    expect(LAYER_CONFIGS.mid.parallax).toBe(7);
+    expect(LAYER_CONFIGS.mid.parallax).toBe(0.45);
   });
 
   it("keeps the far schooling constants", () => {

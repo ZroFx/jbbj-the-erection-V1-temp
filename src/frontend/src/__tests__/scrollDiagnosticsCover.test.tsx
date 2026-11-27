@@ -273,8 +273,9 @@ describe("DebugOverlay TEMPORARY DIAGNOSTICS", () => {
     expect(text("diag-cursor")).toBe("400, 300");
     expect(text("diag-cursor-active")).toBe("true");
     expect(text("diag-attracted")).toBe("7");
-    expect(text("diag-blur")).toBe("0.500");
-    expect(text("diag-blur-px")).toBe((0.5 * C.timelineBlurPx).toFixed(2));
+    // Motion blur is removed: the store never publishes a blur amount.
+    expect(text("diag-blur")).toBe("0.000");
+    expect(text("diag-blur-px")).toBe("0.00");
   });
 
   it("reports reduced-motion / coarse flags without gating anything", () => {

@@ -41,7 +41,7 @@ const ocid = (id: string) =>
   document.querySelector<HTMLElement>(`[data-ocid="${id}"]`);
 
 describe("navigation journey", () => {
-  it("reaches THE ERECTION and PROFILE (no BOUNTY BOARD), then signs in and claims a public profile", async () => {
+  it("reaches JBBJ and the profile icon (no BOUNTY BOARD), then signs in and claims a public profile", async () => {
     const user = userEvent.setup();
     render(
       <QueryClientProvider client={makeQueryClient()}>
@@ -51,7 +51,10 @@ describe("navigation journey", () => {
 
     // Default route renders the ascension experience, not a blank screen.
     expect(await screen.findByTestId("current-mc")).toHaveTextContent("$0");
-    expect(screen.getByTestId("nav-home")).toHaveTextContent(/the erection/i);
+    // The primary nav is exactly MISSION and ERECTION; the JBBJ tab is gone.
+    expect(screen.getByTestId("nav-mission")).toHaveTextContent(/mission/i);
+    expect(screen.getByTestId("nav-erection")).toHaveTextContent(/erection/i);
+    expect(screen.queryByTestId("nav-jbbj")).toBeNull();
     // Header offers Internet Identity sign-in while signed out.
     expect(ocid("nav.signin.button")).toBeInTheDocument();
 
@@ -98,8 +101,11 @@ describe("navigation journey", () => {
     expect(screen.getByText("THE LOAD awaits.")).toBeInTheDocument();
     expect(screen.getByText("No rewards claimed.")).toBeInTheDocument();
 
-    await user.click(screen.getByTestId("nav-home"));
-    expect(await screen.findByTestId("current-mc")).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/");
+    await user.click(screen.getByTestId("nav-mission"));
+    await waitFor(() => expect(window.location.pathname).toBe("/mission"));
+    expect(screen.getByTestId("spatial-pages")).toHaveAttribute(
+      "data-section",
+      "mission",
+    );
   });
 });

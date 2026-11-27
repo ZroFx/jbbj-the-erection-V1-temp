@@ -1,8 +1,4 @@
-import { useMarketData } from "@/hooks/useMarketData";
-import { mcToProgress } from "@/lib/ascension/scale";
-import { useAscensionStore } from "@/lib/ascension/store";
 import { useVisualSettings } from "@/lib/debug/visualSettings";
-import { useDialogStore } from "@/lib/ui/dialogStore";
 import { goToSection } from "@/lib/ui/spatialNavStore";
 import {
   type CSSProperties,
@@ -52,9 +48,9 @@ const WORDS: Word[] = [
 ];
 
 const ZONE_LABELS: Record<WordId, string> = {
-  jbbj: "Open JBBJ token information",
-  mission: "Open the mission",
-  erection: "Scroll to JBBJ's live market cap",
+  jbbj: "JBBJ",
+  mission: "Go to MISSION",
+  erection: "Go to ERECTION",
 };
 
 const FEATHER_X = 1.5;
@@ -78,7 +74,7 @@ function maskFor({ l, t, r, b }: Rect): CSSProperties {
 
 interface Props {
   scale: number;
-  /** False once the hero has faded out: zones become inert. */
+  /** False once the JBBJ tab has faded out: zones become inert and the logo pauses. */
   interactive?: boolean;
   imgRef?: Ref<HTMLImageElement>;
   onLoad?: (img: HTMLImageElement) => void;
@@ -99,9 +95,6 @@ export function InflatedLogoHover({
 }: Props) {
   const hoverEnabled = useVisualSettings((s) => s.logoHoverEnabled);
   const crossfadeMs = useVisualSettings((s) => s.logoCrossfadeMs);
-  const openToken = useDialogStore((s) => s.openToken);
-  const setTarget = useAscensionStore((s) => s.setTarget);
-  const liveMc = useMarketData().marketCapUsd;
   const livingEnabled = useVisualSettings((s) => s.livingLogoEnabled);
   const livingIntensity = useVisualSettings((s) => s.livingLogoIntensity);
   const [hovered, setHovered] = useState<WordId | null>(null);
@@ -136,14 +129,7 @@ export function InflatedLogoHover({
 
   const activate = (id: WordId) => {
     if (!interactive) return;
-    if (id === "jbbj") {
-      openToken();
-    } else if (id === "mission") {
-      goToSection("mission");
-    } else {
-      goToSection("erection");
-      if (liveMc !== null) setTarget(mcToProgress(liveMc));
-    }
+    goToSection(id);
   };
 
   const enter = (id: WordId) => (e: ReactPointerEvent<HTMLDivElement>) => {

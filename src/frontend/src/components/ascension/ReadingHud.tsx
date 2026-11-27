@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { ASCENSION_CONFIG as C } from "../../lib/ascension/config";
 import { useLayoutWarp } from "../../lib/ascension/layoutMap";
 import { formatMcFull, progressToMc } from "../../lib/ascension/scale";
+import { useRaceStore } from "../../lib/race";
 import { timelineReveal } from "./TimelineLayer";
 
 /**
@@ -14,7 +15,10 @@ export function ReadingHud({ mc, progress }: { mc: number; progress: number }) {
   const warp = useLayoutWarp();
   const reading = warp ? progressToMc(progress) : mc;
   const vars = { "--reading": `${C.readingPoint * 100}%` } as CSSProperties;
-  const reveal = timelineReveal(progress);
+  // Race progress is independent of real market cap: the reading below is
+  // derived from the race's progress, and the reticle is hidden mid-race.
+  const racing = useRaceStore((s) => s.status !== "idle");
+  const reveal = racing ? 0 : timelineReveal(progress);
   return (
     <div className="pointer-events-none fixed inset-0 z-30" style={vars}>
       <div

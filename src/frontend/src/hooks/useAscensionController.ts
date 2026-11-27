@@ -1,17 +1,20 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { ASCENSION_CONFIG as C } from "../lib/ascension/config";
+import {
+  CAMERA_ANCHORS,
+  getCameraTarget,
+  goToCameraTarget,
+} from "../lib/ascension/cameraController";
+import { ASCENSION_CONFIG as C, CAMERA_CONFIG } from "../lib/ascension/config";
 import {
   addOverscrollInput,
   isOverscrollResting,
   resetOverscroll,
   stepOverscroll,
 } from "../lib/ascension/overscroll";
-import {
-  clamp01,
-  progressVelocityToPxPerSec,
-  scrollBlurFromSpeed,
-} from "../lib/ascension/scale";
+import { clamp01 } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { useRaceStore } from "../lib/race/raceStore";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
 
 const LINE_HEIGHT_PX = 16;
 
@@ -41,7 +44,8 @@ function isEditable(el: EventTarget | null): boolean {
 /**
  * The one spring integrator. Wheel/touch/keys only move `target`; this chases
  * it with a single damped spring in fixed sub-steps and publishes ONE snapshot
- * per displayed frame (progress, target, smoothed velocity, blur amount).
+ * per displayed frame (progress, target, smoothed velocity). There is no motion
+ * blur: the published blur is always 0.
  * Every consumer (DOM layers via store subscriptions, both swimmer canvases in
  * their frame callbacks) reads that snapshot, so they all show the same
  * progress. `stepScrollFrame` is idempotent per frame timestamp: whichever
@@ -54,7 +58,6 @@ const sim = {
   v: 0,
   /** Low-passed signed velocity published to the store. */
   vSmooth: 0,
-  blur: 0,
   /** Wheel impulses (progress units, signed) not yet released into the target. */
   pending: 0,
   /** Middle-click autoscroll running, and the cursor offset (px) it follows. */
@@ -68,11 +71,23 @@ const sim = {
   frame: Number.NEGATIVE_INFINITY,
 };
 
+/**
+ * True while a race exists AND MISSION is shown (counting down, running or
+ * showing its result): the race loop owns the camera, so the browse controller
+ * ignores all input and never writes progress. A race paused on another tab
+ * does not drive the camera, so ERECTION can still be browsed.
+ */
+function raceOwnsCamera(): boolean {
+  return (
+    useRaceStore.getState().status !== "idle" &&
+    useSpatialNavStore.getState().mainSection === "mission"
+  );
+}
+
 function resetSim() {
   sim.active = false;
   sim.v = 0;
   sim.vSmooth = 0;
-  sim.blur = 0;
   sim.pending = 0;
   sim.autoOn = false;
   sim.autoOffset = 0;
@@ -80,6 +95,12 @@ function resetSim() {
   sim.last = 0;
   sim.frame = Number.NEGATIVE_INFINITY;
   resetOverscroll();
+}
+
+/** Parks the camera where it is: target = progress, no velocity or overscroll. */
+function restAtProgress() {
+  const store = useAscensionStore.getState();
+  store.advance(store.progress, store.progress, 0, 0, 0);
 }
 
 /**
@@ -99,9 +120,42 @@ function autoscrollVelocity(offsetY: number): number {
   return -Math.sign(offsetY) * t ** 1.5 * C.autoscrollMaxSpeed;
 }
 
+/** The JBBJ tab (no overlay): wheel, touch and keys drive the shared vertical camera. */
+function onJbbj(): boolean {
+  return useSpatialNavStore.getState().section === "jbbj";
+}
+
+/** Keys that glide the camera on JBBJ: +1 toward the information section, -1 back. */
+const JBBJ_KEY_DIRECTION: Record<string, 1 | -1> = {
+  ArrowDown: 1,
+  PageDown: 1,
+  End: 1,
+  ArrowUp: -1,
+  PageUp: -1,
+  Home: -1,
+};
+
+/**
+ * JBBJ camera step: scrolling down glides to the information section, scrolling
+ * up glides back to the title. Scrolling up from the title never enters the
+ * MISSION/ERECTION slot. Input takes over from any automatic travel in
+ * progress: an opposite direction re-targets from the current position and
+ * velocity (no snap); the same direction keeps the glide running.
+ */
+function jbbjCameraStep(direction: 1 | -1) {
+  const goal = direction > 0 ? CAMERA_ANCHORS.info : CAMERA_ANCHORS.jbbj;
+  if (getCameraTarget() === goal) return;
+  goToCameraTarget(goal, { source: "input" });
+}
+
 /** Advances the scroll simulation to the frame at `now` (ms); no-op if asleep. */
 export function stepScrollFrame(now: number): void {
   if (!sim.active || now <= sim.frame + 0.5) return;
+  if (raceOwnsCamera()) {
+    // The race loop writes the camera; go to sleep instead of fighting it.
+    resetSim();
+    return;
+  }
   sim.frame = now;
   const store = useAscensionStore.getState();
   const dt = Math.min(
@@ -150,19 +204,12 @@ export function stepScrollFrame(now: number): void {
     }
   }
 
-  // Published velocity + blur: low-passed so they ease in and out.
+  // Published velocity: low-passed so it eases in and out.
   sim.vSmooth += (v - sim.vSmooth) * (1 - Math.exp(-dt / C.velocitySmoothing));
-  const wanted = scrollBlurFromSpeed(
-    progressVelocityToPxPerSec(sim.vSmooth, window.innerHeight),
-  );
-  const tau = wanted > sim.blur ? C.blurAttackTime : C.blurReleaseTime;
-  sim.blur += (wanted - sim.blur) * (1 - Math.exp(-dt / tau));
-  if (sim.blur < 0.004 && wanted === 0) sim.blur = 0;
 
   const overscroll = stepOverscroll(dt);
 
   const settled =
-    sim.blur === 0 &&
     sim.pending === 0 &&
     !sim.autoOn &&
     isOverscrollResting() &&
@@ -176,7 +223,7 @@ export function stepScrollFrame(now: number): void {
     sim.last = 0;
   }
   sim.v = v;
-  store.advance(x, t, sim.vSmooth, sim.blur, overscroll);
+  store.advance(x, t, sim.vSmooth, 0, overscroll);
   publishAutoOffset();
 }
 
@@ -213,7 +260,29 @@ export function useAscensionController() {
     };
     // Any target change (wheel, touch, keys, Home/End, marker focus) wakes the loop.
     const unsubscribe = useAscensionStore.subscribe((s, prev) => {
-      if (s.target !== prev.target) start();
+      if (s.target !== prev.target && !raceOwnsCamera()) start();
+    });
+
+    // Race hand-over: drop any pending browse motion. The camera is never
+    // snapped: the race loop eases it from the current progress at the start
+    // and, at the end, the browse view resumes exactly where the race left it
+    // (target = progress, zero velocity).
+    useAscensionStore.getState().setRaceStarted(raceOwnsCamera());
+    const unsubscribeRace = useRaceStore.subscribe((s, prev) => {
+      if (s.status !== prev.status) {
+        useAscensionStore.getState().setRaceStarted(s.status !== "idle");
+      }
+      const was = prev.status !== "idle";
+      const now = s.status !== "idle";
+      if (s.status === prev.status && s.runId === prev.runId) return;
+      if (now && (!was || s.runId !== prev.runId)) {
+        stopAutoscroll();
+        resetSim();
+        restAtProgress();
+      } else if (!now && was) {
+        resetSim();
+        restAtProgress();
+      }
     });
 
     // --- Wheel: up ascends, down descends. Each event is an impulse added to
@@ -230,6 +299,14 @@ export function useAscensionController() {
           : e.deltaMode === 2
             ? window.innerHeight
             : 1;
+      if (onJbbj()) {
+        const raw = e.deltaY * unit;
+        if (Math.abs(raw) >= CAMERA_CONFIG.wheelThresholdPx) {
+          jbbjCameraStep(raw > 0 ? 1 : -1);
+        }
+        return;
+      }
+      if (raceOwnsCamera()) return;
       setLastWheel({
         deltaY: e.deltaY,
         deltaMode: e.deltaMode,
@@ -261,6 +338,7 @@ export function useAscensionController() {
       setAutoscroll({ active: false, offsetY: 0 });
     };
     const onPointerDown = (e: PointerEvent) => {
+      if (raceOwnsCamera()) return;
       if (sim.autoOn) {
         // Any click ends autoscroll; a middle click is fully consumed.
         if (e.button === 1) e.preventDefault();
@@ -306,10 +384,34 @@ export function useAscensionController() {
       }
     };
     let touchY: number | null = null;
+    let touchStartY: number | null = null;
+    let touchTriggered = false;
     const onTouchStart = (e: TouchEvent) => {
+      touchY = null;
+      touchTriggered = false;
+      if (raceOwnsCamera() && !onJbbj()) return;
       touchY = e.touches[0]?.clientY ?? null;
+      touchStartY = touchY;
     };
     const onTouchMove = (e: TouchEvent) => {
+      if (onJbbj()) {
+        // One swipe = one glide between the title and the information section.
+        const y = e.touches[0]?.clientY;
+        if (touchStartY === null || y === undefined) return;
+        if (e.cancelable) e.preventDefault();
+        if (
+          !touchTriggered &&
+          Math.abs(touchStartY - y) >= CAMERA_CONFIG.touchThresholdPx
+        ) {
+          touchTriggered = true;
+          jbbjCameraStep(touchStartY - y > 0 ? 1 : -1);
+        }
+        return;
+      }
+      if (raceOwnsCamera()) {
+        touchY = null;
+        return;
+      }
       const y = e.touches[0]?.clientY;
       if (touchY === null || y === undefined) return;
       if (e.cancelable) e.preventDefault();
@@ -323,11 +425,20 @@ export function useAscensionController() {
 
     // --- Keyboard ---
     const onKey = (e: KeyboardEvent) => {
+      if (raceOwnsCamera()) return;
       if (e.key === "Escape") {
         stopAutoscroll();
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || isEditable(e.target)) return;
+      if (onJbbj()) {
+        const direction = JBBJ_KEY_DIRECTION[e.key];
+        if (direction !== undefined) {
+          jbbjCameraStep(direction);
+          e.preventDefault();
+          return;
+        }
+      }
       switch (e.key) {
         case "ArrowUp":
           pushNudge(C.arrowStep);
@@ -374,6 +485,7 @@ export function useAscensionController() {
     return () => {
       stopAutoscroll();
       unsubscribe();
+      unsubscribeRace();
       if (raf) cancelAnimationFrame(raf);
       sim.active = false;
       window.removeEventListener("wheel", onWheel);

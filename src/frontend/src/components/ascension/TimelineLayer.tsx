@@ -75,7 +75,7 @@ function useViewportWidth(): number {
 /** Half-height (px) of the band around the live "JBBJ is here" marker kept clear. */
 const HERE_CLEAR_HALF = 14;
 
-/** Static, non-interactive track content (rail, ticks, labels): never blurred. */
+/** Static, non-interactive track content (rail, ticks, labels). */
 const TimelineDecor = memo(function TimelineDecor({
   warp,
   currentMc,
@@ -299,6 +299,20 @@ interface LayerProps extends MarkerProps {
    * null when the live value is unavailable (no marker or colour split).
    */
   currentMc?: number | null;
+  /**
+   * Places the whole timeline on a spatial plane instead of the centre: the
+   * plane's left edge as a percent of the viewport (MISSION is -100). The
+   * layer then rides the hero-depth section offset rigidly with that plane and
+   * stays revealed regardless of scroll progress.
+   */
+  planeLeft?: number;
+  /** Takes the layer out of focus order and pointer reach (inactive plane). */
+  inert?: boolean;
+  /**
+   * Mounts no timeline DOM (rail, ticks, marker, cards) while still computing
+   * and publishing the shared layout mapping.
+   */
+  hidden?: boolean;
 }
 
 /** 0 at the hero (progress 0) → 1 by progress 0.05: the ruler appears as the ascent begins. */
@@ -312,23 +326,36 @@ interface FrameState {
   overscroll?: number;
 }
 
-/**
- * Layer 2 — the market-cap timeline. Its constant props never change per frame:
- * position and reveal are written imperatively from the shared scroll snapshot
- * (store subscription), so no React render sits between the spring and the
- * screen. The whole timeline (rail, ticks, labels, markers) is always sharp:
- * no blur filter, trail or streak is applied at any scroll speed.
- */
-export const TimelineLayer = memo(function TimelineLayer(props: LayerProps) {
-  const { currentMc, ...markerProps } = props;
-  const { viewportHeight, entries, selectedId, onSelect, onKeyboardFocus } =
-    markerProps;
-  const decorMc = currentMc === undefined ? C.demoCurrentMc : currentMc;
-  const viewportWidth = useViewportWidth();
-  const cardScale = useVisualSettings((s) => s.challengeCardScale);
-  const cardSpacing = useVisualSettings((s) => s.challengeCardSpacing);
-  const connectorLength = useVisualSettings((s) => s.challengeConnectorLength);
-  const parallax = useVisualSettings((s) => s.challengeCardParallax);
+interface SceneProps {
+  viewportHeight: number;
+  entries: TimelineEntry[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onKeyboardFocus: (mc: number) => void;
+  placed: readonly PlacedPreview[];
+  metrics: PreviewMetrics;
+  parallax: number;
+  warp: LayoutWarp;
+  decorMc: number | null;
+  planeLeft?: number;
+  inert?: boolean;
+}
+
+/** The mounted timeline: DOM, horizontal plane offset and imperative scroll transforms. */
+function TimelineScene({
+  viewportHeight,
+  entries,
+  selectedId,
+  onSelect,
+  onKeyboardFocus,
+  placed,
+  metrics,
+  parallax,
+  warp,
+  decorMc,
+  planeLeft,
+  inert,
+}: SceneProps) {
   const layerRef = useRef<HTMLDivElement>(null);
   const decorRef = useRef<HTMLDivElement>(null);
   const glyphsRef = useRef<HTMLDivElement>(null);
@@ -336,57 +363,8 @@ export const TimelineLayer = memo(function TimelineLayer(props: LayerProps) {
   // Horizontal drawer offset lives on this wrapper; the vertical scroll
   // transforms stay on the three child groups below.
   const shiftRef = useRef<HTMLDivElement>(null);
-  useSceneOffset(shiftRef, SCENE_DEPTH.timeline);
-
-  const metrics = useMemo(
-    () =>
-      previewMetrics(viewportWidth, {
-        scale: cardScale,
-        spacing: cardSpacing,
-        connector: connectorLength,
-      }),
-    [viewportWidth, cardScale, cardSpacing, connectorLength],
-  );
-  // The one shared mapping: baseline curve plus the spacing crowded ranges need.
-  const mcs = useMemo(() => entries.map((e) => e.mc), [entries]);
-  // Cards without media are shorter: heights follow each entry's media.
-  const heights = useMemo(
-    () => entries.map((e) => cardHeight(metrics, entryThumb(e) !== null)),
-    [entries, metrics],
-  );
-  const warp = useMemo(
-    () =>
-      computeWarp({
-        viewportHeight,
-        mcs,
-        cardHeight: metrics.height,
-        heights,
-        gap: metrics.gap,
-        liveMc: decorMc,
-        liveClear: liveClearance(metrics, HERE_CLEAR_HALF),
-      }),
-    [viewportHeight, mcs, heights, metrics, decorMc],
-  );
-  useLayoutEffect(() => {
-    publishLayoutWarp(warp);
-    return () => clearLayoutWarp(warp);
-  }, [warp]);
-
-  const placed = useMemo(
-    () =>
-      layoutPreviews(
-        entries.map((e, i) => ({
-          id: e.id,
-          y: warpTrackY(warp, e.mc),
-          height: heights[i],
-        })),
-        metrics,
-        decorMc === null
-          ? []
-          : [{ y: warpTrackY(warp, decorMc), half: HERE_CLEAR_HALF }],
-      ),
-    [entries, heights, metrics, decorMc, warp],
-  );
+  const onPlane = planeLeft !== undefined;
+  useSceneOffset(shiftRef, onPlane ? SCENE_DEPTH.hero : SCENE_DEPTH.timeline);
 
   const apply = useCallback(
     (s: FrameState) => {
@@ -402,12 +380,12 @@ export const TimelineLayer = memo(function TimelineLayer(props: LayerProps) {
       if (cardsRef.current) cardsRef.current.style.transform = cards;
       const layer = layerRef.current;
       if (layer) {
-        const reveal = timelineReveal(s.progress);
+        const reveal = onPlane ? 1 : timelineReveal(s.progress);
         layer.style.opacity = String(reveal);
         layer.style.visibility = reveal === 0 ? "hidden" : "visible";
       }
     },
-    [viewportHeight, warp, parallax],
+    [viewportHeight, warp, parallax, onPlane],
   );
   useScrollFrame(apply);
 
@@ -417,12 +395,17 @@ export const TimelineLayer = memo(function TimelineLayer(props: LayerProps) {
       ref={layerRef}
       data-testid="layer-timeline"
       data-ocid="layer.timeline.section"
+      inert={inert}
       className="pointer-events-none fixed inset-0 z-10 overflow-clip"
     >
       <div
         ref={shiftRef}
         data-testid="timeline-shift"
-        className="absolute inset-0 will-change-transform"
+        className="absolute inset-y-0 will-change-transform"
+        style={{
+          left: `${planeLeft ?? 0}%`,
+          right: `${-(planeLeft ?? 0)}%`,
+        }}
       >
         <div className="absolute inset-y-0 left-1/2 w-[min(100vw,1100px)] -translate-x-1/2">
           {decorMc === null && (
@@ -475,5 +458,93 @@ export const TimelineLayer = memo(function TimelineLayer(props: LayerProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Layer 2 — the market-cap timeline. Its constant props never change per frame:
+ * position and reveal are written imperatively from the shared scroll snapshot
+ * (store subscription), so no React render sits between the spring and the
+ * screen. The whole timeline (rail, ticks, labels, markers) is always sharp:
+ * no blur filter, trail or streak is applied at any scroll speed.
+ */
+export const TimelineLayer = memo(function TimelineLayer(props: LayerProps) {
+  const { currentMc, planeLeft, inert, hidden, ...markerProps } = props;
+  const { viewportHeight, entries, selectedId, onSelect, onKeyboardFocus } =
+    markerProps;
+  const decorMc = currentMc === undefined ? C.demoCurrentMc : currentMc;
+  const viewportWidth = useViewportWidth();
+  const cardScale = useVisualSettings((s) => s.challengeCardScale);
+  const cardSpacing = useVisualSettings((s) => s.challengeCardSpacing);
+  const connectorLength = useVisualSettings((s) => s.challengeConnectorLength);
+  const parallax = useVisualSettings((s) => s.challengeCardParallax);
+
+  const metrics = useMemo(
+    () =>
+      previewMetrics(viewportWidth, {
+        scale: cardScale,
+        spacing: cardSpacing,
+        connector: connectorLength,
+      }),
+    [viewportWidth, cardScale, cardSpacing, connectorLength],
+  );
+  // The one shared mapping: baseline curve plus the spacing crowded ranges need.
+  const mcs = useMemo(() => entries.map((e) => e.mc), [entries]);
+  // Cards without media are shorter: heights follow each entry's media.
+  const heights = useMemo(
+    () => entries.map((e) => cardHeight(metrics, entryThumb(e) !== null)),
+    [entries, metrics],
+  );
+  const warp = useMemo(
+    () =>
+      computeWarp({
+        viewportHeight,
+        mcs,
+        cardHeight: metrics.height,
+        heights,
+        gap: metrics.gap,
+        liveMc: decorMc,
+        liveClear: liveClearance(metrics, HERE_CLEAR_HALF),
+      }),
+    [viewportHeight, mcs, heights, metrics, decorMc],
+  );
+  useLayoutEffect(() => {
+    publishLayoutWarp(warp);
+    return () => clearLayoutWarp(warp);
+  }, [warp]);
+
+  const placed = useMemo(
+    () =>
+      layoutPreviews(
+        entries.map((e, i) => ({
+          id: e.id,
+          y: warpTrackY(warp, e.mc),
+          height: heights[i],
+        })),
+        metrics,
+        decorMc === null
+          ? []
+          : [{ y: warpTrackY(warp, decorMc), half: HERE_CLEAR_HALF }],
+      ),
+    [entries, heights, metrics, decorMc, warp],
+  );
+
+  // The warp is published even while hidden, so the HUD keeps one shared
+  // market-cap to progress mapping on every plane.
+  return hidden ? null : (
+    <TimelineScene
+      viewportHeight={viewportHeight}
+      entries={entries}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      onKeyboardFocus={onKeyboardFocus}
+      placed={placed}
+      metrics={metrics}
+      parallax={parallax}
+      warp={warp}
+      decorMc={decorMc}
+      planeLeft={planeLeft}
+      inert={inert}
+    />
   );
 });

@@ -464,8 +464,8 @@ describe("journey: tune in the debug window, see it live, reload, reset", () => 
   });
 });
 
-describe("hero keeps its branding while hosting the chart", () => {
-  it("still renders title and logo, with no slogan, and the chart in the hero group", () => {
+describe("hero keeps its branding on the JBBJ tab", () => {
+  it("renders title, logo and the original market-cap line, with no slogan", () => {
     render(<HeroBranding progress={0} />);
     const group = screen.getByTestId("hero-group");
     expect(group).toContainElement(screen.getByTestId("hero-title"));

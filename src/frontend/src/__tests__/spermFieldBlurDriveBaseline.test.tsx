@@ -1,9 +1,8 @@
 /**
  * Characterization of how SpermField drives the swimmer shader uniforms from
- * the shared scroll snapshot each frame. The scroll blur on swimmers stays
- * (it becomes the only blur in the page), so the signed, per-layer, boosted
- * uBlur drive and the exact layer scroll are protected here. Deliberately says
- * nothing about swim speed or cursor uniforms (both are being changed).
+ * the shared scroll snapshot each frame. Motion blur is removed, so uBlur stays
+ * 0 during any scroll, and the exact layer scroll is still protected here.
+ * Deliberately says nothing about swim speed or cursor uniforms.
  *
  * @react-three/fiber is stubbed (jsdom has no WebGL): the Canvas just renders
  * its scene and the captured useFrame callback is invoked by hand. Real world
@@ -13,7 +12,6 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SpermWorld } from "../components/ascension/sperm/spermWorld";
-import { ASCENSION_CONFIG as C } from "../lib/ascension/config";
 import { resetSceneReady } from "../lib/ascension/sceneReady";
 import { useAscensionStore } from "../lib/ascension/store";
 import { resetAscensionStore } from "./testUtils";
@@ -129,7 +127,7 @@ describe("SpermField drives the swimmer blur from the scroll snapshot", () => {
     expect(world.materials.mid.uniforms.uBlur.value).toBe(0);
   });
 
-  it("scales the blur per layer by swimmerBlurPx and blurBoost, signed by scroll direction", () => {
+  it("keeps uBlur at 0 on every layer while scrolling in either direction", () => {
     const world = mount();
 
     useAscensionStore.setState({
@@ -140,34 +138,20 @@ describe("SpermField drives the swimmer blur from the scroll snapshot", () => {
       blurBoost: 2,
     });
     frame();
-    expect(world.materials.far.uniforms.uBlur.value).toBeCloseTo(
-      0.5 * C.swimmerBlurPx.far * 2,
-      6,
-    );
-    expect(world.materials.mid.uniforms.uBlur.value).toBeCloseTo(
-      0.5 * C.swimmerBlurPx.mid * 2,
-      6,
-    );
+    expect(world.materials.far.uniforms.uBlur.value).toBe(0);
+    expect(world.materials.mid.uniforms.uBlur.value).toBe(0);
 
     useAscensionStore.setState({ velocity: -1.5 });
     frame();
-    expect(world.materials.far.uniforms.uBlur.value).toBeCloseTo(
-      -0.5 * C.swimmerBlurPx.far * 2,
-      6,
-    );
-    expect(world.materials.mid.uniforms.uBlur.value).toBeCloseTo(
-      -0.5 * C.swimmerBlurPx.mid * 2,
-      6,
-    );
+    expect(world.materials.far.uniforms.uBlur.value).toBe(0);
+    expect(world.materials.mid.uniforms.uBlur.value).toBe(0);
   });
 
-  it("falls back to no blur when the scroll stops, even before the blur amount has decayed", () => {
+  it("stays unblurred when the scroll stops or a stale blur amount remains", () => {
     const world = mount();
     useAscensionStore.setState({ velocity: 1, blur: 0.8, blurBoost: 1 });
     frame();
-    expect(
-      Math.abs(Number(world.materials.far.uniforms.uBlur.value)),
-    ).toBeGreaterThan(0);
+    expect(world.materials.far.uniforms.uBlur.value).toBe(0);
 
     useAscensionStore.setState({ velocity: 0, blur: 0.8 });
     frame();

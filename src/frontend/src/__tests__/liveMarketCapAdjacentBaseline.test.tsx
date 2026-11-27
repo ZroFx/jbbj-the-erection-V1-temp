@@ -30,7 +30,9 @@ import {
   trackY,
 } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
+import TimelineHarness from "./TimelineHarness";
 import {
   QueryWrapper,
   installDomShims,
@@ -40,6 +42,7 @@ import {
 import {
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   translateY,
 } from "./testUtils";
 
@@ -69,9 +72,13 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetAscensionStore();
+  resetSpatialNav();
   resetInfra();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 async function renderPage() {
   const result = renderWithRouter(AscensionPage);
@@ -106,7 +113,6 @@ describe("page composition survives the live market cap rework", () => {
     ).toBeInTheDocument();
     for (const id of [
       "layer-background",
-      "layer-timeline",
       "layer-foreground",
       "nav-protection",
       "hero-title",
@@ -114,6 +120,8 @@ describe("page composition survives the live market cap rework", () => {
     ]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
     }
+    // The timeline lives on the MISSION plane only.
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
     expect(screen.queryByTestId("hero-slogan")).toBeNull();
     expect(screen.getByTestId("layer-background").style.transform).toBe("");
 
@@ -123,6 +131,7 @@ describe("page composition survives the live market cap rework", () => {
 
   it("stacks background, timeline, foreground and nav protection in that DOM order, all click-through", async () => {
     await renderPage();
+    act(() => goToSection("erection"));
     const order = [
       "layer-background",
       "layer-foreground-far",
@@ -139,26 +148,42 @@ describe("page composition survives the live market cap rework", () => {
     for (const el of order) expect(el).toHaveClass("pointer-events-none");
   });
 
-  it("keeps the hero (logo, scroll cue) at the top without a slogan and fades it out by 5% progress", async () => {
+  it("keeps the hero (animated logo) at the top without a slogan, opaque on JBBJ and faded out by 5% progress elsewhere", async () => {
     await renderPage();
     const fg = screen.getByTestId("layer-foreground");
     expect(within(fg).getByTestId("hero-logo").tagName).toBe("IMG");
     expect(within(fg).queryByTestId("hero-slogan")).toBeNull();
-    expect(within(fg).getByTestId("ascend-cue")).toHaveTextContent(
-      "Scroll up to ascend",
-    );
+    // The scroll cue moved out of the JBBJ tab, which is just the animated logo.
+    expect(within(fg).queryByTestId("ascend-cue")).toBeNull();
     expect(screen.queryByTestId("hero-subtitle")).toBeNull();
 
+    const heroOpacity = () => {
+      let opacity = 1;
+      for (
+        let el: HTMLElement | null = screen.getByTestId("hero-title");
+        el && el !== fg;
+        el = el.parentElement
+      ) {
+        if (el.style.opacity !== "") opacity *= Number(el.style.opacity);
+      }
+      return opacity;
+    };
+
+    // JBBJ (the default tab): the logo stays fully visible whatever the camera does.
     act(() => get().advance(0.05, 0.05));
-    let opacity = 1;
-    for (
-      let el: HTMLElement | null = screen.getByTestId("hero-title");
-      el && el !== fg;
-      el = el.parentElement
-    ) {
-      if (el.style.opacity !== "") opacity *= Number(el.style.opacity);
+    expect(heroOpacity()).toBe(1);
+    act(() => get().advance(0.6, 0.6));
+    expect(heroOpacity()).toBe(1);
+
+    // Other tabs keep the progress based fade (and hide the JBBJ content).
+    for (const section of ["mission", "erection"] as const) {
+      act(() => goToSection(section));
+      expect(heroOpacity()).toBe(0);
     }
-    expect(opacity).toBe(0);
+
+    // Returning to JBBJ brings the logo back even though the camera is far along.
+    act(() => goToSection("jbbj"));
+    expect(heroOpacity()).toBe(1);
   });
 });
 
@@ -179,13 +204,13 @@ describe("HUD readout keeps its identity", () => {
     expect(root).toHaveClass("pointer-events-none");
   });
 
-  it("keeps the readout visible while the timeline is hidden at the hero and after scrolling", async () => {
+  it("keeps the readout visible on the centre plane, which has no timeline, and after scrolling", async () => {
     await renderPage();
-    expect(screen.getByTestId("layer-timeline")).not.toBeVisible();
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
     expect(screen.getByTestId("current-mc")).toBeVisible();
     act(() => get().advance(0.4, 0.4));
     expect(screen.getByTestId("current-mc")).toBeVisible();
-    expect(screen.getByTestId("layer-timeline")).toBeVisible();
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
   });
 });
 
@@ -250,12 +275,18 @@ describe("timeline scale and markers survive the live market cap rework", () => 
 
   it("opens a marker's details panel on the page and closes it again", async () => {
     const user = userEvent.setup();
-    await renderPage();
+    // Timeline cards/markers no longer mount on the centre plane (challenges
+    // live in MISSION), so the reused timeline + modal run in the harness.
+    renderWithRouter(TimelineHarness);
+    await screen.findByTestId("layer-timeline");
     act(() => get().advance(0.3, 0.3));
-    const first = CHALLENGES.map((c) =>
-      screen.queryByTestId(`challenge-marker-${c.id}`),
-    ).find((el) => el !== null) as HTMLElement;
-    expect(first).toBeTruthy();
+    const first = (await waitFor(() => {
+      const el = CHALLENGES.map((c) =>
+        screen.queryByTestId(`challenge-marker-${c.id}`),
+      ).find((e) => e !== null);
+      expect(el).toBeTruthy();
+      return el;
+    })) as HTMLElement;
     expect(first).toHaveAttribute("aria-pressed", "false");
 
     await user.click(first);

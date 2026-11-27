@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   FarSwimmerLayer,
   ForegroundLayer,
+  MidSwimmerLayer,
 } from "../components/ascension/ForegroundLayer";
 import { hasWebGL } from "../components/ascension/sperm/webglSupport";
 import { installMatchMedia } from "./testUtils";
@@ -20,6 +21,7 @@ function renderForeground() {
   return render(
     <>
       <FarSwimmerLayer viewportHeight={800} />
+      <MidSwimmerLayer viewportHeight={800} />
       <ForegroundLayer viewportHeight={800} />
     </>,
   );
@@ -60,17 +62,25 @@ describe("ForegroundLayer without WebGL (jsdom)", () => {
     }
     expect(farLayer).toContainElement(field);
     expect(screen.getByTestId("layer-foreground")).not.toContainElement(field);
-    // The mid canvas is portalled out of the foreground to sit above the drawer.
+    // The near canvas is its own page-level layer above the timeline, not in the foreground.
     expect(midLayer).toContainElement(mid);
     expect(screen.getByTestId("layer-foreground")).not.toContainElement(mid);
-    expect(midLayer).toHaveClass("pointer-events-none", "z-[39]");
+    expect(midLayer).toHaveClass("pointer-events-none", "z-[15]");
   });
 
   it("preserves the foreground root contract alongside the swimmer wrapper", () => {
     renderForeground();
     const fg = screen.getByTestId("layer-foreground");
-    expect(fg).toHaveAttribute("aria-hidden", "true");
+    // The root hosts the focusable RACE NOW button, so it must not be
+    // aria-hidden; the swimmer-only depth wrappers stay decorative.
+    expect(fg).not.toHaveAttribute("aria-hidden", "true");
     expect(fg).toHaveClass("pointer-events-none");
+    for (const depth of ["far", "mid"]) {
+      expect(fg.querySelector(`[data-depth="${depth}"]`)).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+    }
     const depths = Array.from(
       fg.querySelectorAll<HTMLElement>("[data-depth]"),
     ).map((el) => el.dataset.depth);
@@ -82,16 +92,19 @@ describe("ForegroundLayer without WebGL (jsdom)", () => {
       expect(within(near).getByTestId(id)).toBeInTheDocument();
     }
     expect(within(near).queryByTestId("hero-slogan")).toBeNull();
-    // Only the three clickable logo zones may take focus or input.
+    // Only the three clickable logo zones and the two MISSION / ERECTION title
+    // links may take focus or input (RACE NOW lives in MISSION).
     const interactive = Array.from(
       fg.querySelectorAll<HTMLElement>(
         "a, button, input, select, textarea, [tabindex]",
       ),
-    ).map((el) => el.dataset.testid);
+    ).map((el) => el.dataset.testid ?? el.dataset.ocid);
     expect([...interactive].sort()).toEqual([
       "hover-zone-erection",
       "hover-zone-jbbj",
       "hover-zone-mission",
+      "jbbj.erection.link",
+      "jbbj.mission.link",
     ]);
   });
 

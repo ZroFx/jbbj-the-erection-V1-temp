@@ -119,11 +119,9 @@ describe("populations", () => {
 });
 
 describe("parallax into the world", () => {
-  it("keeps far at the timeline rate and mid faster, in the same direction", () => {
-    expect(LAYER_CONFIGS.far.parallax).toBe(1);
-    expect(LAYER_CONFIGS.mid.parallax).toBeGreaterThan(
-      LAYER_CONFIGS.far.parallax,
-    );
+  it("keeps far < mid < timeline (1x) parallax, scaling linearly in the same direction", () => {
+    expect(LAYER_CONFIGS.far.parallax).toBeLessThan(LAYER_CONFIGS.mid.parallax);
+    expect(LAYER_CONFIGS.mid.parallax).toBeLessThan(1);
     const a = view(500);
     const b = view(1000);
     expect(b.scrollY.far).toBeCloseTo(2 * a.scrollY.far, 9);

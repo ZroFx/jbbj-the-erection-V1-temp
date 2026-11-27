@@ -16,6 +16,14 @@ import {
   useVisualSettings,
 } from "../../lib/debug/visualSettings";
 import {
+  RACE_DEFAULTS,
+  RACE_SETTING_LIMITS,
+  type RaceSettingKey,
+  resetRaceSettings,
+  setRaceSetting,
+  useRaceSettings,
+} from "../../lib/race";
+import {
   SPERM_SETTING_LIMITS,
   useSpermSettings,
 } from "../../lib/sperm/spermSettings";
@@ -38,6 +46,8 @@ interface SliderRowProps {
   onChange: (value: number) => void;
   /** Readout formatter; defaults to two decimals. */
   format?: (value: number) => string;
+  /** Explicit data-ocid; defaults to one derived from the id. */
+  ocid?: string;
 }
 
 function SliderRow({
@@ -49,6 +59,7 @@ function SliderRow({
   step,
   onChange,
   format,
+  ocid,
 }: SliderRowProps) {
   return (
     <div>
@@ -65,7 +76,9 @@ function SliderRow({
         id={id}
         type="range"
         data-testid={id}
-        data-ocid={`${id.replace(/^debug-/, "debug.").replace(/-/g, "_")}.input`}
+        data-ocid={
+          ocid ?? `${id.replace(/^debug-/, "debug.").replace(/-/g, "_")}.input`
+        }
         min={min}
         max={max}
         step={step}
@@ -252,9 +265,10 @@ const fmtInt = (v: number) => `${Math.round(v)} px`;
 const fmtMs = (v: number) => `${Math.round(v)} ms`;
 const fmtPercent = (v: number) => `${Math.round(v * 100)}%`;
 
-/** Restores visual settings, aquarium settings and the Parallax X multiplier. */
+/** Restores visual, aquarium and race settings and the Parallax X multiplier. */
 function resetAllDebugSettings() {
   resetVisualSettings();
+  resetRaceSettings();
   useSpermSettings.getState().reset();
   useAscensionStore.getState().setParallaxMultiplier(C.parallaxMultiplier);
 }
@@ -307,6 +321,115 @@ function VisualGroup({
       </p>
       <div className="space-y-2">{children}</div>
     </section>
+  );
+}
+
+interface RaceSliderProps {
+  id: string;
+  ocid: string;
+  label: string;
+  settingKey: RaceSettingKey;
+  format: (value: number) => string;
+}
+
+function RaceSlider({ id, ocid, label, settingKey, format }: RaceSliderProps) {
+  const value = useRaceSettings((s) => s[settingKey]);
+  const { min, max, step } = RACE_SETTING_LIMITS[settingKey];
+  return (
+    <SliderRow
+      id={id}
+      ocid={ocid}
+      label={`${label} (def ${format(RACE_DEFAULTS[settingKey])})`}
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      format={format}
+      onChange={(v) => setRaceSetting(settingKey, v)}
+    />
+  );
+}
+
+const fmtSec = (v: number) => `${Math.round(v)} s`;
+const fmtRaceX = (v: number) => `${v.toFixed(2)}x`;
+const fmtPerSec = (v: number) => `${v.toFixed(2)}/s`;
+
+function RaceSection() {
+  return (
+    <VisualGroup id="debug-race" title="Race">
+      <p
+        data-testid="debug-race-note"
+        data-ocid="debug.race.note"
+        className="text-muted-foreground/80"
+      >
+        Applies on next race
+      </p>
+      <RaceSlider
+        id="debug-race-duration"
+        ocid="debug.race.duration"
+        label="Race duration"
+        settingKey="raceDurationSec"
+        format={fmtSec}
+      />
+      <RaceSlider
+        id="debug-race-acceleration"
+        ocid="debug.race.acceleration"
+        label="Acceleration"
+        settingKey="acceleration"
+        format={fmtRaceX}
+      />
+      <RaceSlider
+        id="debug-race-steering"
+        ocid="debug.race.steering"
+        label="Steering sensitivity"
+        settingKey="steeringSensitivity"
+        format={fmtRaceX}
+      />
+      <RaceSlider
+        id="debug-race-drag"
+        ocid="debug.race.drag"
+        label="Drag"
+        settingKey="drag"
+        format={fmtRaceX}
+      />
+      <RaceSlider
+        id="debug-race-boost-strength"
+        ocid="debug.race.boost_strength"
+        label="Boost strength"
+        settingKey="boostStrength"
+        format={fmtRaceX}
+      />
+      <RaceSlider
+        id="debug-race-boost-regen"
+        ocid="debug.race.boost_regen"
+        label="Boost regeneration"
+        settingKey="boostRegen"
+        format={fmtPerSec}
+      />
+      <RaceSlider
+        id="debug-race-boost-drain"
+        ocid="debug.race.boost_drain"
+        label="Boost drain"
+        settingKey="boostDrain"
+        format={fmtPerSec}
+      />
+      <RaceSlider
+        id="debug-race-obstacle-density"
+        ocid="debug.race.obstacle_density"
+        label="Obstacle density"
+        settingKey="obstacleDensity"
+        format={fmtRaceX}
+      />
+      <button
+        type="button"
+        onClick={resetRaceSettings}
+        data-testid="debug-race-reset"
+        data-ocid="debug.race.reset"
+        className="h-7 w-full rounded-sm border border-foreground/15 px-2 uppercase tracking-[0.15em] text-muted-foreground outline-none transition-smooth hover:border-foreground/40 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        Reset race settings
+      </button>
+    </VisualGroup>
   );
 }
 
@@ -473,6 +596,7 @@ function VisualSettingsSections() {
           format={fmtPercent}
         />
       </VisualGroup>
+      <RaceSection />
       <button
         type="button"
         onClick={resetAllDebugSettings}

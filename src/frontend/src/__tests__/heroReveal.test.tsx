@@ -16,6 +16,7 @@ import { MAJOR_TICKS } from "../lib/ascension/config";
 import { formatMcFull } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
 import { resetMarketStore } from "../lib/market/marketStore";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import {
   installFakeClient,
@@ -23,7 +24,11 @@ import {
   tokenJson,
 } from "./marketTestUtils";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 vi.mock(
   "@caffeineai/core-infrastructure",
@@ -36,10 +41,12 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetAscensionStore();
+  resetSpatialNav();
   resetInfra();
 });
 afterEach(() => {
   cleanup();
+  resetSpatialNav();
   resetMarketStore();
 });
 
@@ -76,7 +83,7 @@ describe("timelineReveal", () => {
 });
 
 describe("HeroBranding fade", () => {
-  it("shows the exact branding at progress 0 with the cue fully visible", () => {
+  it("shows the exact branding at progress 0 with no scroll cue", () => {
     const { container } = render(<HeroBranding progress={0} />);
     const root = container.firstElementChild as HTMLElement;
     expect(Number(root.style.opacity)).toBe(1);
@@ -86,23 +93,18 @@ describe("HeroBranding fade", () => {
     expect(screen.queryByTestId("hero-slogan")).toBeNull();
     // The tagline subtitle was intentionally removed from the hero.
     expect(screen.queryByTestId("hero-subtitle")).toBeNull();
-    expect(Number(screen.getByTestId("ascend-cue").style.opacity)).toBe(1);
+    // JBBJ is just the animated logo: the scroll cue is gone.
+    expect(screen.queryByTestId("ascend-cue")).toBeNull();
+    expect(screen.getByTestId("living-logo")).toBeInTheDocument();
   });
 
-  it("fades the hero out over the first 5% of progress and the cue by 1.5%", () => {
+  it("fades the hero out over the first 5% of progress on tabs other than JBBJ", () => {
+    act(() => goToSection("mission"));
     const { container, rerender } = render(<HeroBranding progress={0.025} />);
     const root = container.firstElementChild as HTMLElement;
     expect(Number(root.style.opacity)).toBeCloseTo(0.5, 6);
-    // The cue is already gone halfway through the hero fade.
-    expect(Number(screen.getByTestId("ascend-cue").style.opacity)).toBe(0);
-
-    rerender(<HeroBranding progress={0.0075} />);
-    const cue = Number(screen.getByTestId("ascend-cue").style.opacity);
-    expect(cue).toBeGreaterThan(0);
-    expect(cue).toBeLessThan(1);
 
     rerender(<HeroBranding progress={0.015} />);
-    expect(Number(screen.getByTestId("ascend-cue").style.opacity)).toBe(0);
     expect(Number(root.style.opacity)).toBeGreaterThan(0);
 
     rerender(<HeroBranding progress={0.05} />);
@@ -110,8 +112,8 @@ describe("HeroBranding fade", () => {
   });
 });
 
-describe("timeline reveal on the Ascension page", () => {
-  it("hides the timeline at progress 0 but keeps it mounted", async () => {
+describe("timeline on the Ascension page", () => {
+  it("mounts no timeline, track, ticks or market-cap marker on THE ERECTION", async () => {
     installFakeClient(
       makeFakeClient({
         token: tokenJson("0.05"),
@@ -119,56 +121,53 @@ describe("timeline reveal on the Ascension page", () => {
       }),
     );
     await renderAscension();
-    const layer = screen.getByTestId("layer-timeline");
-    expect(layer.style.opacity).toBe("0");
-    expect(layer.style.visibility).toBe("hidden");
-    expect(layer).not.toBeVisible();
+    setProgress(0.4);
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
+    expect(screen.queryByTestId("timeline-track")).toBeNull();
+    expect(screen.queryByTestId("jbbj-here-marker")).toBeNull();
+    for (const mc of MAJOR_TICKS) {
+      expect(screen.queryByTestId(`tick-${mc}`)).toBeNull();
+    }
+    expect(
+      document.querySelector('[data-testid^="challenge-marker-"]'),
+    ).toBeNull();
+  });
 
-    // DOM remains mounted: ticks, the current-MC marker and the track exist.
+  it("shows the full timeline on MISSION regardless of scroll progress", async () => {
+    installFakeClient(
+      makeFakeClient({
+        token: tokenJson("0.05"),
+        ledger: { totalSupply: 800_000_000_000_000n, decimals: 8 },
+      }),
+    );
+    await renderAscension();
+    act(() => goToSection("erection"));
+    const layer = await screen.findByTestId("layer-timeline");
     expect(screen.getByTestId("timeline-track")).toBeInTheDocument();
     for (const mc of MAJOR_TICKS) {
       expect(screen.getByTestId(`tick-${mc}`)).toBeInTheDocument();
     }
     expect(await screen.findByTestId("jbbj-here-marker")).toBeInTheDocument();
-    expect(screen.getByTestId("tick-0")).not.toBeVisible();
-  });
-
-  it("fades the timeline in and is fully visible by 5% progress", async () => {
-    await renderAscension();
-    const layer = screen.getByTestId("layer-timeline");
-
-    setProgress(0.025);
-    expect(Number(layer.style.opacity)).toBeCloseTo(0.5, 6);
-    expect(layer.style.visibility).toBe("visible");
-
-    setProgress(0.05);
-    expect(layer.style.opacity).toBe("1");
+    expect(layer.style.visibility).not.toBe("hidden");
     expect(layer).toBeVisible();
-    expect(screen.getByTestId("tick-0")).toBeVisible();
-    expect(screen.getByTestId("tick-10000000")).toBeVisible();
-
     setProgress(0.4);
-    expect(layer.style.opacity).toBe("1");
+    expect(layer).toBeVisible();
   });
 
-  it("hands over from hero to timeline: hero visible at 0 and gone by 5%, timeline the reverse", async () => {
+  it("keeps the hero logo visible on JBBJ at any camera progress while the centre plane keeps no timeline", async () => {
     await renderAscension();
     const fg = screen.getByTestId("layer-foreground");
     const title = screen.getByTestId("hero-title");
-    const timeline = screen.getByTestId("layer-timeline");
 
     expect(effectiveOpacity(title, fg)).toBe(1);
-    expect(timeline).not.toBeVisible();
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
 
     setProgress(0.05);
-    expect(effectiveOpacity(title, fg)).toBe(0);
-    expect(timeline).toBeVisible();
+    expect(effectiveOpacity(title, fg)).toBe(1);
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
 
-    // Returning to the top restores the hero and hides the timeline again.
     setProgress(0);
     expect(effectiveOpacity(title, fg)).toBe(1);
-    expect(timeline).not.toBeVisible();
-    expect(screen.getByTestId("tick-0")).toBeInTheDocument();
   });
 });
 

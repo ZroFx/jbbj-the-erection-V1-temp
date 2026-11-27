@@ -2,7 +2,9 @@ import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 
 /**
  * Shared horizontal scene offset driven by the chat drawer and the spatial
- * section (MISSION <- THE ERECTION -> PROFILE).
+ * section (MISSION left, JBBJ/ERECTION centre, PROFILE right). The one
+ * continuous aquarium is never resized or regenerated: every layer reads both
+ * springs each frame and writes ONE translate3d.
  *
  * Two spring-damped values live here (drawer openness 0..1, section position
  * -1..1) and share one rAF loop. Every scene layer reads both each frame and
@@ -68,7 +70,11 @@ const drawer: Spring = {
   min: 0,
   max: 1,
 };
-/** Spatial section position: -1 MISSION, 0 THE ERECTION, +1 PROFILE. */
+/**
+ * Section position: -1 (MISSION, one viewport left) .. 0 (JBBJ/ERECTION, the
+ * centre) .. 1 (PROFILE, one viewport right). The spring is symmetric so the
+ * scene pans left for MISSION and right for PROFILE by the same distance.
+ */
 const section: Spring = {
   value: 0,
   velocity: 0,
@@ -152,7 +158,7 @@ export function setDrawerTarget(open: boolean): void {
   wake();
 }
 
-/** Current spatial section position: -1 MISSION .. 0 THE ERECTION .. +1 PROFILE. */
+/** Current section position: -1 (MISSION) .. 0 (centre) .. 1 (PROFILE). */
 export function getSectionPosition(): number {
   return section.value;
 }
@@ -166,9 +172,9 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
- * Sends the section spring toward `position` (-1, 0 or +1). Same feel as the
- * drawer; under prefers-reduced-motion it is a very short, critically damped
- * spring that effectively snaps.
+ * Sends the section spring toward `position` (-1 MISSION, 0 centre, 1 PROFILE).
+ * Same feel as the drawer; under prefers-reduced-motion it is a very short,
+ * critically damped spring that effectively snaps.
  */
 export function setSectionTarget(position: number): void {
   const reduced = prefersReducedMotion();
@@ -198,7 +204,7 @@ export function drawerOffsetPx(depth: number): number {
   return -drawer.value * sceneShiftPx(window.innerWidth) * depth;
 }
 
-/** Signed horizontal section offset (px) for a layer at `depth` right now. */
+/** Horizontal profile-overlay offset (px, <= 0) for a layer at `depth` right now. */
 export function sectionOffsetPx(depth: number): number {
   if (typeof window === "undefined") return 0;
   return -section.value * window.innerWidth * depth;
@@ -244,7 +250,7 @@ function overscanFor(depth: number): number {
 }
 
 /**
- * Pixels a layer at `depth` can travel in either direction (section shift of
+ * Pixels a layer at `depth` can travel in either direction (overlay shift of
  * one viewport plus the drawer shift, scaled by depth). Canvases and the
  * background extend this far past BOTH edges, so no edge shows at any
  * offset and the visible middle stays the viewport.

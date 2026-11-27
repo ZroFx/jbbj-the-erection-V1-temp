@@ -20,7 +20,12 @@ import { HeroBranding } from "../components/ascension/HeroBranding";
 import { deriveAscension } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
 import { useSpermSettings } from "../lib/sperm/spermSettings";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
+import {
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 /**
  * Characterization baseline, written before the chart / logo-hover / debug
@@ -39,7 +44,10 @@ beforeEach(() => {
     useSpermSettings.getState().reset();
   });
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 function renderOverlay(open = true, onToggle: () => void = () => {}) {
   return render(
@@ -149,11 +157,12 @@ describe("hero logo element presentation (characterized baseline)", () => {
     expect(logo.className).not.toMatch(/shadow|glow|drop-shadow/);
   });
 
-  it("fades the whole hero out by 5% progress and keeps the logo without a slogan", () => {
+  it("fades the whole hero out by 5% progress on non-JBBJ tabs and keeps the logo without a slogan", () => {
+    // The JBBJ tab ignores the scroll fade, so check it on another tab.
+    act(() => useSpatialNavStore.getState().setSection("mission"));
     const { rerender } = render(<HeroBranding progress={0} />);
-    const root = screen
-      .getByTestId("hero-logo")
-      .closest("[style*='opacity']") as HTMLElement;
+    // The scroll fade lives on the outer root, above the JBBJ tab crossfade wrapper.
+    const root = screen.getByTestId("jbbj-tab").parentElement as HTMLElement;
     expect(Number(root.style.opacity)).toBe(1);
     expect(screen.getByTestId("hero-title")).toHaveAttribute(
       "aria-label",

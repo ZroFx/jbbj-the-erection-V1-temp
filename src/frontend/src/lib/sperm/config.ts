@@ -97,7 +97,14 @@ export const DEFAULT_WORLD_SEED = 0x5eed1b;
 export interface LayerConfig {
   name: LayerName;
   index: number;
-  /** Multiple of timeline movement (px) this layer scrolls by. */
+  /**
+   * Multiple of timeline movement (px) this layer scrolls by. Depth order,
+   * slowest to fastest: FAR (0.2) < NEAR/MID (0.45) < timeline rail (1x), so
+   * the biggest swimmers move downward faster than the FAR layer while the
+   * timeline and the player depth plane stay at the intermediate speed between
+   * the FAR and NEAR swimmer layers. Mirrors the camera parallax factors in
+   * lib/ascension/config.ts (far 0.35 < plane 1 < near 1.6).
+   */
   parallax: number;
   /** Visible swimmers on the 1440x900 reference viewport at multiplier 1. */
   targetCount: number;
@@ -131,7 +138,9 @@ export const LAYER_CONFIGS: Record<LayerName, LayerConfig> = {
   far: {
     name: "far",
     index: 0,
-    parallax: 1,
+    // Slowest swimmers: 0.2x the timeline rail, so the small FAR swimmers drift
+    // downward well behind the rail, the cards and the NEAR layer.
+    parallax: 0.2,
     targetCount: 177.5,
     sizeMin: 10,
     sizeMax: 22,
@@ -150,7 +159,12 @@ export const LAYER_CONFIGS: Record<LayerName, LayerConfig> = {
   mid: {
     name: "mid",
     index: 1,
-    parallax: 7,
+    // Nearest swimmer layer: 0.45x the timeline rail, so the biggest (NEAR)
+    // swimmers move downward faster than the FAR layer but still behind the
+    // rail. Depth order, slowest to fastest: FAR (0.2) < NEAR/MID (0.45) <
+    // timeline rail (1x), keeping the timeline and the player depth plane at
+    // the intermediate speed between the FAR and NEAR swimmer layers.
+    parallax: 0.45,
     // One third of the previous 80 / 9 (~8.9 -> ~3.0 per 1440x900 viewport).
     // generateChunk clamps every chunk to at least one candidate
     // (Math.max(1, ...)) and capacity derives from the same expectation, so

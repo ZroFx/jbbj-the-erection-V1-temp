@@ -23,11 +23,13 @@ import {
   progressToMc,
 } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
 import {
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   translateY,
 } from "./testUtils";
 
@@ -197,16 +199,22 @@ describe("the retuned spring drives all three layers from one progress value", (
   });
   beforeEach(() => {
     resetAscensionStore();
+    resetSpatialNav();
     resetInfra();
   });
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    resetSpatialNav();
+  });
 
   it("moves the timeline and foreground from the shared progress while Layer 1 stays fixed", async () => {
     renderWithRouter(AscensionPage);
     await screen.findByTestId("layer-foreground");
+    // The timeline is mounted on the ERECTION tab only.
+    act(() => goToSection("erection"));
 
     const bg = screen.getByTestId("layer-background");
-    const track = screen.getByTestId("timeline-track");
+    const track = await screen.findByTestId("timeline-track");
     const fg = screen
       .getByTestId("layer-foreground")
       .querySelector<HTMLElement>('[style*="translate3d"]') as HTMLElement;

@@ -58,45 +58,68 @@ function renderApp() {
   );
 }
 
-describe("primary navigation keeps Home and Profile", () => {
-  it("offers The Erection (/) and Profile (/profile) with stable test ids, and marks the current page", async () => {
+describe("primary navigation keeps the two tabs and the profile icon", () => {
+  it("offers MISSION and ERECTION in the nav and the profile icon (/profile) outside it, and marks the current page", async () => {
     const user = userEvent.setup();
     renderApp();
 
     const nav = await screen.findByRole("navigation", { name: "Primary" });
-    const home = nav.querySelector<HTMLAnchorElement>(
-      '[data-testid="nav-home"]',
+    const mission = nav.querySelector<HTMLAnchorElement>(
+      '[data-testid="nav-mission"]',
     );
-    const profile = nav.querySelector<HTMLAnchorElement>(
-      '[data-testid="nav-profile"]',
+    const erection = nav.querySelector<HTMLAnchorElement>(
+      '[data-testid="nav-erection"]',
     );
-    expect(home).not.toBeNull();
-    expect(profile).not.toBeNull();
-    expect(home).toHaveTextContent("THE ERECTION");
-    expect(home?.getAttribute("href")).toBe("/");
-    expect(home?.getAttribute("data-ocid")).toBe("nav.home.link");
-    expect(profile).toHaveTextContent("PROFILE");
-    expect(profile?.getAttribute("href")).toBe("/profile");
-    expect(profile?.getAttribute("data-ocid")).toBe("nav.profile.link");
+    const profile = screen.getByTestId("nav-profile");
+    expect(mission).not.toBeNull();
+    expect(erection).not.toBeNull();
+    expect(nav).not.toContainElement(profile);
+    expect(mission).toHaveTextContent("MISSION");
+    expect(mission?.getAttribute("href")).toBe("/mission");
+    expect(mission?.getAttribute("data-ocid")).toBe("nav.mission.link");
+    expect(erection).toHaveTextContent("ERECTION");
+    expect(erection?.getAttribute("href")).toBe("/erection");
+    // The JBBJ tab was removed from the primary navigation.
+    expect(nav.querySelector('[data-testid="nav-jbbj"]')).toBeNull();
+    expect(profile.getAttribute("data-ocid")).toBe("nav.profile.button");
 
-    expect(home).toHaveAttribute("aria-current", "page");
-    expect(profile).not.toHaveAttribute("aria-current");
+    // The landing route is JBBJ, but no nav tab is current there.
+    expect(mission).not.toHaveAttribute("aria-current");
+    expect(erection).not.toHaveAttribute("aria-current");
 
     await user.click(screen.getByTestId("nav-profile"));
     await waitFor(() => expect(window.location.pathname).toBe("/profile"));
     expect(screen.getByTestId("nav-profile")).toHaveAttribute(
-      "aria-current",
-      "page",
+      "aria-pressed",
+      "true",
     );
-    expect(screen.getByTestId("nav-home")).not.toHaveAttribute("aria-current");
 
-    await user.click(screen.getByTestId("nav-home"));
+    await user.click(screen.getByTestId("nav-profile"));
     await waitFor(() => expect(window.location.pathname).toBe("/"));
     expect(await screen.findByTestId("current-mc")).toBeInTheDocument();
-    expect(screen.getByTestId("nav-home")).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+  });
+});
+
+describe("profile icon on every main tab", () => {
+  it("stays visible on MISSION and ERECTION and opens /profile from each", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("navigation", { name: "Primary" });
+
+    const tabs = [
+      ["nav-mission", "/mission"],
+      ["nav-erection", "/erection"],
+    ] as const;
+    for (const [tab, path] of tabs) {
+      await user.click(screen.getByTestId(tab));
+      await waitFor(() => expect(window.location.pathname).toBe(path));
+      const profile = screen.getByTestId("nav-profile");
+      expect(profile).toBeVisible();
+      expect(profile).toHaveAccessibleName("Open profile");
+
+      await user.click(profile);
+      await waitFor(() => expect(window.location.pathname).toBe("/profile"));
+    }
   });
 });
 

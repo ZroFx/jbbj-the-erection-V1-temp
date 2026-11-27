@@ -17,7 +17,7 @@ import SettingsPage from "./pages/admin/SettingsPage";
 
 const rootRoute = createRootRoute({ component: Layout });
 
-/** "/", "/mission" and "/profile" are sections of one persistent scene that Layout renders. */
+/** "/" (JBBJ), "/mission", "/erection" and "/profile" (overlay) are sections of one persistent scene that Layout renders. */
 const SpatialRoute = () => null;
 
 const routeTree = rootRoute.addChildren([
@@ -29,6 +29,11 @@ const routeTree = rootRoute.addChildren([
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/mission",
+    component: SpatialRoute,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/erection",
     component: SpatialRoute,
   }),
   createRoute({

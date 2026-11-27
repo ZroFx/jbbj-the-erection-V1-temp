@@ -12,7 +12,7 @@ import {
   vi,
 } from "vitest";
 import { useAscensionStore } from "../lib/ascension/store";
-import AscensionPage from "../pages/Ascension";
+import TimelineHarness from "./TimelineHarness";
 import { ALICE, type FakeBackend } from "./fakeBackend";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
 import { installMatchMedia, resetAscensionStore } from "./testUtils";
@@ -62,10 +62,10 @@ function seedCompletedWithImage(title: string): bigint {
 
 async function renderTimeline() {
   const user = userEvent.setup();
-  renderWithRouter(AscensionPage, {
+  renderWithRouter(TimelineHarness, {
     routes: [{ path: "/challenge/$id", component: () => <p>challenge</p> }],
   });
-  await screen.findByTestId("layer-foreground");
+  await screen.findByTestId("layer-timeline");
   act(() => {
     useAscensionStore.setState({ target: 0.06, progress: 0.06 });
   });

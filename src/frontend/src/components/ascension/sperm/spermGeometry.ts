@@ -26,6 +26,12 @@ export const HEAD_SEGMENTS = 28;
 export const BODY_CENTER_X =
   (HEAD_CENTER_X + HEAD_RX + (TAIL_START - TAIL_LEN)) / 2;
 
+/** Distance (fractions of size) from the body centre to the head centre. */
+export const HEAD_FROM_BODY_CENTER = HEAD_CENTER_X - BODY_CENTER_X;
+
+/** Distance (fractions of size) from the head centre back to the tail tip. */
+export const TAIL_REACH_FROM_HEAD = HEAD_CENTER_X - (TAIL_START - TAIL_LEN);
+
 export function createSwimmerGeometry(): BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];

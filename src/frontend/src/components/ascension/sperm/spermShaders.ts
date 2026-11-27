@@ -29,11 +29,11 @@ attribute vec4 aE;
 attribute vec4 aF;
 
 uniform float uScrollY;
-// Signed vertical smear (px) from scroll speed; sign = direction the content
-// moves on screen. Exactly 0 at rest, which skips the smear entirely.
-uniform float uBlur;
 uniform float uSwimTime;
 uniform float uTailTime;
+// Extra smoothed turn rate (rad/s) fed on the CPU for the race player; 0 (unset)
+// for ambient swimmers, whose turn comes from their own path (gPathTurn).
+uniform float uTurnRate;
 uniform float uPixelRatio;
 uniform vec2 uViewport;
 uniform float uSoftness;
@@ -78,6 +78,8 @@ float hash11(float x) {
 void main() {
   vec3 pose = swimPose(aA, aB, aC, aE, uSwimTime);
   float size = aA.z;
+  // Turn follow-through: path curvature plus the optional racer turn rate.
+  float turn = gPathTurn + uTurnRate;
   float part = position.z;
   vec2 local;
   vec2 cenL;
@@ -106,13 +108,20 @@ void main() {
     float s = position.x;
     float side = position.y;
     float s2 = s + 0.02;
-    vec2 c1 = vec2((TAIL_START - s * TAIL_LEN) * size, tailLateral(s, uTailTime, aA, aB, aC));
-    vec2 c2 = vec2((TAIL_START - s2 * TAIL_LEN) * size, tailLateral(s2, uTailTime, aA, aB, aC));
+    // Tail wag plus the turn lag (head leads, tail trails outside the turn).
+    vec2 c1 = vec2(
+      (TAIL_START - s * TAIL_LEN) * size,
+      tailLateral(s, uTailTime, aA, aB, aC) + turnLag(s, size, turn)
+    );
+    vec2 c2 = vec2(
+      (TAIL_START - s2 * TAIL_LEN) * size,
+      tailLateral(s2, uTailTime, aA, aB, aC) + turnLag(s2, size, turn)
+    );
     vec2 tg = normalize(c2 - c1);
     vec2 nrm = vec2(-tg.y, tg.x);
     float hw = max(tailHalfWidth(s) * size, 0.8 / uPixelRatio * (1.0 - s));
     // Feather reference width: the tail's own width on the crisp far layer, the
-    // head radius on blurred layers so tail and head share one blur in pixels.
+    // head radius on soft layers so tail and head share one feather in pixels.
     float headR = HEAD_R_AVG * size;
     float refPx = mix(hw, headR, smoothstep(0.06, 0.3, uSoftness));
     // Widen the ribbon (never narrow it) so the widest feather fits in the pad.
@@ -127,19 +136,6 @@ void main() {
   local.x -= BODY_CX * size;
   vec2 rel = rot2(local, pose.z);
   vec2 screen = vec2(aA.x + pose.x, aA.y + pose.y + uScrollY) + rel;
-  if (uBlur != 0.0) {
-    // Vertical smear: every vertex gets a trail weight 0..1 and is pulled back
-    // (against the scroll direction) by up to |uBlur| px, so each swimmer
-    // truly elongates. tBody orders vertices along the body (vertical
-    // swimmers), tCross orders them across the body thickness (horizontal
-    // swimmers, whose thin geometry has no vertical extent otherwise).
-    float sg = sign(uBlur);
-    vec2 cenRel = rot2(cenL - vec2(BODY_CX * size, 0.0), pose.z);
-    float tBody = clamp(-sg * cenRel.y / max(size * 0.7, 1.0), -1.0, 1.0);
-    float tCross = clamp(-sg * (rel.y - cenRel.y) / max(offExt, 0.5), -1.0, 1.0);
-    float trail = clamp(0.5 + 0.5 * (tBody + tCross), 0.0, 1.0);
-    screen.y -= uBlur * trail;
-  }
 
   vShape = position;
   vWorldUv = wuv;
@@ -162,6 +158,11 @@ uniform float uSoftness;
 uniform float uOpacity;
 // 1 = opaque shape core (no alpha build-up where parts of one swimmer overlap).
 uniform float uSolid;
+// Optional recolour (the race player's red). uTintMix = 0 is the default for
+// every other material (an unset uniform reads 0), which leaves the output
+// untouched; 1 re-colours the shaded swimmer with uTint, keeping its shading.
+uniform vec3 uTint;
+uniform float uTintMix;
 
 varying vec3 vShape;
 varying vec2 vWorldUv;
@@ -226,6 +227,14 @@ void main() {
     col = mix(col, mix(CREAM, FLESH, 0.4), (1.0 - min(side / vTail.x, 1.0)) * 0.4);
     float body = mix(0.92 * (1.0 - smoothstep(0.35, 1.0, s) * 0.8), 1.0, uSolid);
     alpha = edge * uOpacity * body * smoothstep(0.0, 0.1, s);
+  }
+
+  if (uTintMix > 0.0) {
+    float l = dot(col, vec3(0.299, 0.587, 0.114));
+    float lit = clamp((l - 0.5) / 0.45, 0.0, 1.0);
+    vec3 tinted = uTint * mix(0.45, 1.1, lit);
+    tinted = mix(tinted, vec3(1.0), smoothstep(0.93, 1.0, l) * 0.45);
+    col = mix(col, tinted, uTintMix);
   }
 
   gl_FragColor = vec4(col, alpha);

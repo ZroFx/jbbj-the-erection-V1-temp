@@ -20,6 +20,7 @@ import {
   progressToTimelineOffset,
 } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import {
   QueryWrapper,
   installDomShims,
@@ -29,6 +30,7 @@ import {
 import {
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   translateY,
 } from "./testUtils";
 
@@ -54,9 +56,13 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetAscensionStore();
+  resetSpatialNav();
   resetInfra();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 function renderTimeline() {
   return render(
@@ -188,6 +194,8 @@ describe("the market-cap timeline is never blurred", () => {
 
 describe("ForegroundLayer depth wrappers follow the snapshot through refs", () => {
   it("takes only viewportHeight and moves each depth at its parallax ratio", () => {
+    // The near (hero) wrapper is pinned on the JBBJ tab, so use another tab.
+    act(() => goToSection("mission"));
     render(<ForegroundLayer viewportHeight={VH} />);
     const fg = screen.getByTestId("layer-foreground");
     const depth = (id: string) =>
@@ -227,6 +235,9 @@ describe("navigation, hero text and buttons stay sharp during fast scrolling", (
       </QueryClientProvider>,
     );
     const nav = await screen.findByRole("navigation", { name: "Primary" });
+    // The timeline is mounted on the ERECTION tab only.
+    await screen.findByTestId("current-mc");
+    act(() => goToSection("erection"));
     await screen.findByTestId("layer-timeline");
     // At rest nothing is filtered at all.
     expect(filtered()).toHaveLength(0);

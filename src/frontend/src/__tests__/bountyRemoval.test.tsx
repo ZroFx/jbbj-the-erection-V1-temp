@@ -19,6 +19,7 @@ import {
   vi,
 } from "vitest";
 import App from "../App";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import { ADMIN, ALICE } from "./fakeBackend";
 import {
   installDomShims,
@@ -26,7 +27,11 @@ import {
   resetInfra,
   signIn,
 } from "./mockInfra";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 vi.mock(
   "@caffeineai/core-infrastructure",
@@ -46,10 +51,14 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetAscensionStore();
+  resetSpatialNav();
   resetInfra();
   window.history.replaceState(null, "", "/");
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 const bountyNodes = () =>
   document.querySelectorAll(
@@ -65,14 +74,14 @@ function renderApp() {
 }
 
 describe("Bounty Board removal", () => {
-  it("offers only MISSION, THE ERECTION and PROFILE in the primary navigation, with no bounty entry anywhere in the header", async () => {
+  it("offers only MISSION and ERECTION in the primary navigation, with no bounty entry anywhere in the header", async () => {
     renderApp();
     const nav = await screen.findByRole("navigation", { name: "Primary" });
     expect(
       within(nav)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["MISSION", "THE ERECTION", "PROFILE"]);
+    ).toEqual(["MISSION", "ERECTION"]);
     expect(within(nav).queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByTestId("nav-bounty-board")).toBeNull();
     expect(screen.queryByRole("link", { name: /bounty/i })).toBeNull();
@@ -80,13 +89,14 @@ describe("Bounty Board removal", () => {
     expect(bountyNodes()).toHaveLength(0);
   });
 
-  it("renders the home timeline without bounty markers even when the backend holds bounties", async () => {
+  it("renders the ERECTION timeline without bounty markers even when the backend holds bounties", async () => {
     const backend = resetInfra();
     backend.seedProfile(ALICE, "alice_climbs");
     backend.seedBounty(ALICE, "Ghost Pepper", { load: 5_000n });
     renderApp();
     expect(await screen.findByTestId("current-mc")).toBeInTheDocument();
-    expect(screen.getByTestId("layer-timeline")).toBeInTheDocument();
+    act(() => goToSection("erection"));
+    expect(await screen.findByTestId("layer-timeline")).toBeInTheDocument();
     await waitFor(() => expect(bountyNodes()).toHaveLength(0));
     expect(screen.queryByText("Ghost Pepper")).toBeNull();
   });
@@ -125,7 +135,7 @@ describe("Bounty Board removal", () => {
         path,
       ).toBeNull();
       // The shared header remains.
-      expect(screen.getByTestId("nav-home")).toBeInTheDocument();
+      expect(screen.getByTestId("nav-mission")).toBeInTheDocument();
     }
 
     act(() => {

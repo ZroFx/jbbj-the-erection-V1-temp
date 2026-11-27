@@ -11,6 +11,7 @@ import { useInternetIdentity } from "@caffeineai/core-infrastructure";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  ChevronDown,
   Loader2,
   LogIn,
   LogOut,
@@ -23,7 +24,45 @@ import { Avatar } from "./Avatar";
 const itemClass =
   "label-cine cursor-pointer gap-3 rounded-sm px-3 py-2.5 text-[10px] text-foreground/75 focus:bg-foreground/[0.06] focus:text-foreground";
 
-/** Header sign-in pill, or avatar menu when signed in. */
+/** Top-right profile icon: the user's avatar when signed in, else a generic user icon. */
+export function ProfileIconButton({
+  active,
+  onToggle,
+}: {
+  active: boolean;
+  onToggle: () => void;
+}) {
+  const { isAuthenticated } = useInternetIdentity();
+  const { data: profile } = useCallerProfile();
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={active ? "Close profile" : "Open profile"}
+      aria-pressed={active}
+      data-ocid="nav.profile.button"
+      data-testid="nav-profile"
+      className={`group inline-flex h-11 w-11 items-center justify-center rounded-full outline-none transition-transform duration-200 ease-out hover:scale-[1.08] focus-visible:ring-2 focus-visible:ring-primary motion-reduce:hover:scale-100 ${active ? "text-primary" : "text-foreground/70 hover:text-primary"}`}
+    >
+      {isAuthenticated && profile ? (
+        <Avatar
+          blob={profile.avatar}
+          name={profile.username}
+          size="sm"
+          className={active ? "ring-2 ring-primary" : undefined}
+        />
+      ) : (
+        <span
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors duration-200 ${active ? "border-primary bg-primary/15" : "border-foreground/30 group-hover:border-primary"}`}
+        >
+          <UserRound className="h-4 w-4" strokeWidth={1.75} />
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Header sign-in pill, or account menu when signed in. */
 export function AuthControl({ onCreate }: { onCreate?: () => void }) {
   const {
     login,
@@ -48,17 +87,17 @@ export function AuthControl({ onCreate }: { onCreate?: () => void }) {
           aria-label={isLoggingIn ? "Signing in" : "Sign in"}
           aria-busy={isLoggingIn}
           data-ocid="nav.signin.button"
-          className="nav-item nav-item-pill inline-flex h-9 items-center gap-2 px-3 text-xs disabled:opacity-50 md:px-4"
+          className="nav-item nav-item-pill inline-flex h-9 w-9 items-center justify-center gap-2 text-xs disabled:opacity-50 lg:w-auto lg:px-4"
         >
           {isLoggingIn ? (
             <Loader2
-              className="h-3.5 w-3.5 animate-spin md:hidden"
+              className="h-3.5 w-3.5 animate-spin lg:hidden"
               strokeWidth={1.5}
             />
           ) : (
-            <LogIn className="h-3.5 w-3.5 md:hidden" strokeWidth={1.5} />
+            <LogIn className="h-3.5 w-3.5 lg:hidden" strokeWidth={1.5} />
           )}
-          <span className="hidden md:inline">
+          <span className="hidden lg:inline">
             {isLoggingIn ? "Signing in" : "Sign in"}
           </span>
         </button>
@@ -90,7 +129,6 @@ export function AuthControl({ onCreate }: { onCreate?: () => void }) {
     );
   }
 
-  const name = profile?.username ?? "You";
   const signOut = () => {
     clear();
     queryClient.clear();
@@ -101,9 +139,9 @@ export function AuthControl({ onCreate }: { onCreate?: () => void }) {
       <DropdownMenuTrigger
         aria-label="Account menu"
         data-ocid="nav.account.dropdown_menu"
-        className="rounded-full outline-none transition-smooth hover:scale-105 focus-visible:ring-1 focus-visible:ring-ring"
+        className="nav-item nav-item-pill inline-flex h-9 w-9 items-center justify-center"
       >
-        <Avatar blob={profile?.avatar} name={name} size="sm" />
+        <ChevronDown className="h-4 w-4" strokeWidth={1.5} />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

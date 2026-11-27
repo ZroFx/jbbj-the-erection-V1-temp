@@ -1,4 +1,4 @@
-import { _ as require_react, a as isSpermPointerAttached, b as __toESM, c as useSpermSettings, d as useAscensionStore, f as progressToTimelineOffset, g as require_jsx_runtime, h as require_with_selector, i as easePointerStrength, l as stepScrollFrame, m as createStore$1, n as CURSOR_FOLLOW_SECONDS, o as spermAttractDebug, p as ASCENSION_CONFIG, r as attachSpermPointer, s as spermPointer, t as hasWebGL, u as markSceneReady, v as __commonJSMin, y as __exportAll } from "./index-CyXZGbL-.js";
+import { S as __toESM, _ as require_with_selector, a as easePointerStrength, b as __commonJSMin, c as spermPointer, d as useAscensionStore, f as progressToTimelineOffset, g as SWIMMER_CAMERA_PARALLAX, h as stepCamera, i as attachSpermPointer, l as useSpermSettings, m as cameraScrollPx, n as stepScrollFrame, o as isSpermPointerAttached, p as createStore$1, r as CURSOR_FOLLOW_SECONDS, s as spermAttractDebug, t as hasWebGL, u as markSceneReady, v as require_jsx_runtime, x as __exportAll, y as require_react } from "./index-DEBmR_Xe.js";
 /**
 * @license
 * Copyright 2010-2025 Three.js Authors
@@ -57353,7 +57353,7 @@ var LAYER_CONFIGS = {
 	far: {
 		name: "far",
 		index: 0,
-		parallax: 1,
+		parallax: .2,
 		targetCount: 177.5,
 		sizeMin: 10,
 		sizeMax: 22,
@@ -57372,7 +57372,7 @@ var LAYER_CONFIGS = {
 	mid: {
 		name: "mid",
 		index: 1,
-		parallax: 7,
+		parallax: .45,
 		targetCount: 80 / 27,
 		sizeMin: 70,
 		sizeMax: 140,
@@ -57532,6 +57532,18 @@ var K = {
 	TAIL_PHASE_MUL: 2
 };
 /**
+* Turn follow-through (shared by the ambient swimmers and the racer). The tail
+* trails the head on the outside of a turn: a lateral offset that grows with the
+* tail envelope power and a soft-saturated turn rate, never exceeding
+* `maxFraction` of the swimmer length.
+*/
+var TURN_LAG = {
+	/** Max lateral offset at the tail tip, fraction of size. */
+	maxFraction: .08,
+	/** Turn rate (rad/s) at which the offset reaches about half of its maximum. */
+	refRate: .6
+};
+/**
 * GLSL port of swimPose/tailLateral. Prepend to a vertex shader; feed vec4 A..C,E
 * from the instance attributes (see config.ts) and the swimTime / tailTime
 * uniforms. pose = (worldOffsetX, worldOffsetY, heading) relative to home.
@@ -57540,6 +57552,12 @@ var SWIM_GLSL = `
 const float TAIL_ENV_POWER = ${K.TAIL_ENV_POWER.toFixed(1)};
 const float TAIL_PHASE_MUL = ${K.TAIL_PHASE_MUL.toFixed(1)};
 const float TAU = 6.28318530718;
+const float TURN_LAG_MAX = ${TURN_LAG.maxFraction.toFixed(4)};
+const float TURN_LAG_REF = ${TURN_LAG.refRate.toFixed(4)};
+
+// Turn rate (rad per swim second) of the path heading, written by swimPose from
+// the sin/cos it already computes (no extra trig), read by the vertex shader.
+float gPathTurn = 0.0;
 
 // A = (homeX, homeY, size, heading); B = (speed, phase, phase2, curveRate);
 // C = (amp1, tailFreq, tailAmp, tailWaves); E = (amp2, ratio1, ratio2, reach).
@@ -57561,7 +57579,13 @@ vec3 swimPose(vec4 A, vec4 B, vec4 C, vec4 E, float t) {
     s0 / w0 + a1 * s1 / w1 + a2 * s2 / w2,
     -(c0 / w0 + a1 * c1 / w1 + a2 * c2 / w2)
   );
-  float heading = atan(s0 + a1 * s1 + a2 * s2, c0 + a1 * c1 + a2 * c2);
+  float vx = c0 + a1 * c1 + a2 * c2;
+  float vy = s0 + a1 * s1 + a2 * s2;
+  float heading = atan(vy, vx);
+  // d(heading)/dt = (vx * ay - vy * ax) / |v|^2 for the unit-speed path velocity.
+  float ax = -(w0 * s0 + a1 * w1 * s1 + a2 * w2 * s2);
+  float ay = w0 * c0 + a1 * w1 * c1 + a2 * w2 * c2;
+  gPathTurn = (vx * ay - vy * ax) / max(vx * vx + vy * vy, 0.05);
   return vec3(off, heading);
 }
 
@@ -57569,6 +57593,16 @@ vec3 swimPose(vec4 A, vec4 B, vec4 C, vec4 E, float t) {
 float tailLateral(float s, float tailTime, vec4 A, vec4 B, vec4 C) {
   return A.z * C.z * pow(s, TAIL_ENV_POWER)
     * sin(TAU * C.w * s - C.y * tailTime + TAIL_PHASE_MUL * B.y);
+}
+
+// Turn follow-through: lateral tail offset (px, local y) opposite the turn.
+// turn = signed heading rate in rad/s (positive = clockwise on screen). Zero at
+// the neck, grows with the tail envelope power, soft-saturates so the bend
+// stays under TURN_LAG_MAX * size and relaxes to 0 when the turn ends.
+float turnLag(float s, float size, float turn) {
+  float x = turn / TURN_LAG_REF;
+  float n = x / (1.0 + abs(x));
+  return -n * TURN_LAG_MAX * size * pow(s, TAIL_ENV_POWER);
 }
 `;
 /** Candidate count jitter around the expected value (+-10%). */
@@ -58327,11 +58361,11 @@ attribute vec4 aE;
 attribute vec4 aF;
 
 uniform float uScrollY;
-// Signed vertical smear (px) from scroll speed; sign = direction the content
-// moves on screen. Exactly 0 at rest, which skips the smear entirely.
-uniform float uBlur;
 uniform float uSwimTime;
 uniform float uTailTime;
+// Extra smoothed turn rate (rad/s) fed on the CPU for the race player; 0 (unset)
+// for ambient swimmers, whose turn comes from their own path (gPathTurn).
+uniform float uTurnRate;
 uniform float uPixelRatio;
 uniform vec2 uViewport;
 uniform float uSoftness;
@@ -58376,6 +58410,8 @@ float hash11(float x) {
 void main() {
   vec3 pose = swimPose(aA, aB, aC, aE, uSwimTime);
   float size = aA.z;
+  // Turn follow-through: path curvature plus the optional racer turn rate.
+  float turn = gPathTurn + uTurnRate;
   float part = position.z;
   vec2 local;
   vec2 cenL;
@@ -58404,13 +58440,20 @@ void main() {
     float s = position.x;
     float side = position.y;
     float s2 = s + 0.02;
-    vec2 c1 = vec2((TAIL_START - s * TAIL_LEN) * size, tailLateral(s, uTailTime, aA, aB, aC));
-    vec2 c2 = vec2((TAIL_START - s2 * TAIL_LEN) * size, tailLateral(s2, uTailTime, aA, aB, aC));
+    // Tail wag plus the turn lag (head leads, tail trails outside the turn).
+    vec2 c1 = vec2(
+      (TAIL_START - s * TAIL_LEN) * size,
+      tailLateral(s, uTailTime, aA, aB, aC) + turnLag(s, size, turn)
+    );
+    vec2 c2 = vec2(
+      (TAIL_START - s2 * TAIL_LEN) * size,
+      tailLateral(s2, uTailTime, aA, aB, aC) + turnLag(s2, size, turn)
+    );
     vec2 tg = normalize(c2 - c1);
     vec2 nrm = vec2(-tg.y, tg.x);
     float hw = max(tailHalfWidth(s) * size, 0.8 / uPixelRatio * (1.0 - s));
     // Feather reference width: the tail's own width on the crisp far layer, the
-    // head radius on blurred layers so tail and head share one blur in pixels.
+    // head radius on soft layers so tail and head share one feather in pixels.
     float headR = HEAD_R_AVG * size;
     float refPx = mix(hw, headR, smoothstep(0.06, 0.3, uSoftness));
     // Widen the ribbon (never narrow it) so the widest feather fits in the pad.
@@ -58425,19 +58468,6 @@ void main() {
   local.x -= BODY_CX * size;
   vec2 rel = rot2(local, pose.z);
   vec2 screen = vec2(aA.x + pose.x, aA.y + pose.y + uScrollY) + rel;
-  if (uBlur != 0.0) {
-    // Vertical smear: every vertex gets a trail weight 0..1 and is pulled back
-    // (against the scroll direction) by up to |uBlur| px, so each swimmer
-    // truly elongates. tBody orders vertices along the body (vertical
-    // swimmers), tCross orders them across the body thickness (horizontal
-    // swimmers, whose thin geometry has no vertical extent otherwise).
-    float sg = sign(uBlur);
-    vec2 cenRel = rot2(cenL - vec2(BODY_CX * size, 0.0), pose.z);
-    float tBody = clamp(-sg * cenRel.y / max(size * 0.7, 1.0), -1.0, 1.0);
-    float tCross = clamp(-sg * (rel.y - cenRel.y) / max(offExt, 0.5), -1.0, 1.0);
-    float trail = clamp(0.5 + 0.5 * (tBody + tCross), 0.0, 1.0);
-    screen.y -= uBlur * trail;
-  }
 
   vShape = position;
   vWorldUv = wuv;
@@ -58459,6 +58489,11 @@ uniform float uSoftness;
 uniform float uOpacity;
 // 1 = opaque shape core (no alpha build-up where parts of one swimmer overlap).
 uniform float uSolid;
+// Optional recolour (the race player's red). uTintMix = 0 is the default for
+// every other material (an unset uniform reads 0), which leaves the output
+// untouched; 1 re-colours the shaded swimmer with uTint, keeping its shading.
+uniform vec3 uTint;
+uniform float uTintMix;
 
 varying vec3 vShape;
 varying vec2 vWorldUv;
@@ -58523,6 +58558,14 @@ void main() {
     col = mix(col, mix(CREAM, FLESH, 0.4), (1.0 - min(side / vTail.x, 1.0)) * 0.4);
     float body = mix(0.92 * (1.0 - smoothstep(0.35, 1.0, s) * 0.8), 1.0, uSolid);
     alpha = edge * uOpacity * body * smoothstep(0.0, 0.1, s);
+  }
+
+  if (uTintMix > 0.0) {
+    float l = dot(col, vec3(0.299, 0.587, 0.114));
+    float lit = clamp((l - 0.5) / 0.45, 0.0, 1.0);
+    vec3 tinted = uTint * mix(0.45, 1.1, lit);
+    tinted = mix(tinted, vec3(1.0), smoothstep(0.93, 1.0, l) * 0.45);
+    col = mix(col, tinted, uTintMix);
   }
 
   gl_FragColor = vec4(col, alpha);
@@ -58669,7 +58712,7 @@ function syncView(world, width, height, viewportHeight, progress, settings, qual
 	view.sizeScale = settings.sizeScale;
 	view.swimTime = swimTime;
 	for (const layer of LAYER_NAMES) {
-		view.scrollY[layer] = timelinePx * LAYER_CONFIGS[layer].parallax * settings.parallaxStrength + overscroll;
+		view.scrollY[layer] = timelinePx * LAYER_CONFIGS[layer].parallax * (layer === "far" ? 1 : 1) * settings.parallaxStrength + overscroll;
 		view.populations[layer] = settings.populations[layer];
 	}
 	const next = [
@@ -58799,24 +58842,27 @@ function SwimScene({ layers, viewportHeight, coarse, overscanPx }) {
 		for (const layer of layers) attractedByLayer[layer] = 0;
 		publishAttracted();
 	}, [layers]);
-	(0, import_react.useEffect)(() => addEffect((timestamp) => stepScrollFrame(timestamp)), []);
+	(0, import_react.useEffect)(() => addEffect((timestamp) => {
+		stepCamera(timestamp);
+		stepScrollFrame(timestamp);
+	}), []);
+	const cameraFactor = SWIMMER_CAMERA_PARALLAX[layers[0]];
 	(0, import_react.useLayoutEffect)(() => {
 		world.signature = [];
-		syncView(world, width, height, viewportHeight, useAscensionStore.getState().progress, useSpermSettings.getState(), quality, spermClock.swim, useAscensionStore.getState().overscroll);
+		syncView(world, width, height, viewportHeight, useAscensionStore.getState().progress, useSpermSettings.getState(), quality, spermClock.swim, useAscensionStore.getState().overscroll + cameraScrollPx(cameraFactor, viewportHeight));
 		packAndUpload(world);
 	}, [
 		world,
 		width,
 		height,
 		viewportHeight,
-		quality
+		quality,
+		cameraFactor
 	]);
 	useFrame((_, delta) => {
 		if (document.hidden) return;
 		const settings = useSpermSettings.getState();
-		const { progress, velocity, blur, overscroll } = useAscensionStore.getState();
-		const blurBoost = useAscensionStore.getState().blurBoost;
-		const smearDir = velocity === 0 ? 0 : Math.sign(velocity);
+		const { progress, overscroll } = useAscensionStore.getState();
 		const c = stats.current;
 		if (!c.ready && c.frames >= READY_FRAMES) {
 			c.ready = true;
@@ -58824,7 +58870,7 @@ function SwimScene({ layers, viewportHeight, coarse, overscanPx }) {
 		}
 		c.frames++;
 		advanceSpermClock(performance.now(), settings.paused ? 0 : settings.swimSpeed * quality.swimTimeScale * SWIM_TIME_RATE, settings.paused ? 0 : Math.max(settings.swimSpeed, .25) * quality.tailTimeScale * TAIL_TIME_RATE);
-		const result = syncView(world, width, height, viewportHeight, progress, settings, quality, spermClock.swim, overscroll) ? packAndUpload(world) : world.result;
+		const result = syncView(world, width, height, viewportHeight, progress, settings, quality, spermClock.swim, overscroll + cameraScrollPx(cameraFactor, viewportHeight)) ? packAndUpload(world) : world.result;
 		const dt = Math.min(delta, .1);
 		const wasIdle = c.attract === 0;
 		c.attract = easePointerStrength(c.attract, true, dt);
@@ -58852,7 +58898,6 @@ function SwimScene({ layers, viewportHeight, coarse, overscanPx }) {
 				}
 			}
 			u.uScrollY.value = world.view.scrollY[layer];
-			u.uBlur.value = smearDir * blur * ASCENSION_CONFIG.swimmerBlurPx[layer] * blurBoost;
 			u.uSwimTime.value = spermClock.swim;
 			u.uTailTime.value = spermClock.tail;
 			u.uPixelRatio.value = dpr;

@@ -12,11 +12,13 @@ import {
 import { ASCENSION_CONFIG } from "../lib/ascension/config";
 import { deriveAscension } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
 import {
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   translateY,
 } from "./testUtils";
 
@@ -38,8 +40,16 @@ beforeAll(() => {
 beforeEach(() => {
   resetAscensionStore();
   resetInfra();
+  resetSpatialNav();
 });
 afterEach(() => cleanup());
+
+/** Leaves the default JBBJ tab (where the hero wrapper is pinned) for MISSION. */
+function showMission() {
+  act(() => {
+    useSpatialNavStore.getState().setSection("mission");
+  });
+}
 
 async function renderAscension(): Promise<HTMLElement> {
   renderWithRouter(AscensionPage);
@@ -59,9 +69,10 @@ function depthEl(fg: HTMLElement, id: string): HTMLElement {
 }
 
 describe("ForegroundLayer root contract (characterized baseline)", () => {
-  it("exposes the root as a decorative, input-transparent layer", async () => {
+  it("exposes the root as an input-transparent foreground layer", async () => {
     const fg = await renderAscension();
-    expect(fg).toHaveAttribute("aria-hidden", "true");
+    // Not aria-hidden: it contains the focusable logo zones.
+    expect(fg).not.toHaveAttribute("aria-hidden", "true");
     expect(fg).toHaveClass("pointer-events-none");
     expect(fg).toHaveAttribute("data-ocid", "layer.foreground.section");
   });
@@ -90,24 +101,33 @@ describe("ForegroundLayer root contract (characterized baseline)", () => {
 
   it("offers no focusable content except the three clickable logo zones", async () => {
     const fg = await renderAscension();
-    // The inflated logo zones (JBBJ / MISSION / ERECTION) are the one
-    // intentional exception: they are clickable and keyboard-operable.
+    // The inflated logo zones (JBBJ / MISSION / ERECTION) and the two MISSION /
+    // ERECTION title links are the intentional exceptions; the RACE NOW button
+    // no longer lives on the JBBJ hero.
     const interactive = Array.from(
       fg.querySelectorAll<HTMLElement>(
         "a, button, input, select, textarea, [tabindex]",
       ),
     );
-    expect(interactive.map((el) => el.dataset.testid).sort()).toEqual([
+    expect(
+      interactive.map((el) => el.dataset.testid ?? el.dataset.ocid).sort(),
+    ).toEqual([
       "hover-zone-erection",
       "hover-zone-jbbj",
       "hover-zone-mission",
+      "jbbj.erection.link",
+      "jbbj.mission.link",
     ]);
-    for (const el of interactive) expect(el).toHaveAttribute("role", "button");
+    for (const el of interactive.filter((e) =>
+      e.dataset.testid?.startsWith("hover-zone"),
+    ))
+      expect(el).toHaveAttribute("role", "button");
     expect(fg.querySelectorAll("a, input, select, textarea")).toHaveLength(0);
   });
 
   it("moves each depth wrapper from the shared progress with ordered speeds", async () => {
     const fg = await renderAscension();
+    showMission();
     setProgress(0.5);
     const near = translateY(depthEl(fg, "near"));
     const mid = translateY(depthEl(fg, "mid"));
@@ -129,8 +149,31 @@ describe("ForegroundLayer root contract (characterized baseline)", () => {
     );
   });
 
+  it("pins the hero (near) wrapper to the origin on the JBBJ tab whatever the camera does, and releases it on other tabs", async () => {
+    const fg = await renderAscension();
+    setProgress(0.6);
+    const near = depthEl(fg, "near");
+    expect(near.style.transform).toBe("translate3d(0, 0px, 0)");
+    // The logo stays mounted and visible on JBBJ regardless of camera progress.
+    const hero = within(fg).getByTestId("hero-title");
+    expect(hero).toBeInTheDocument();
+    expect(
+      (within(fg).getByTestId("jbbj-tab").parentElement as HTMLElement).style
+        .opacity,
+    ).toBe("1");
+
+    showMission();
+    expect(translateY(near)).toBeGreaterThan(0);
+
+    act(() => {
+      useSpatialNavStore.getState().setSection("jbbj");
+    });
+    expect(near.style.transform).toBe("translate3d(0, 0px, 0)");
+  });
+
   it("returns every depth wrapper to its start offset when progress returns to 0", async () => {
     const fg = await renderAscension();
+    showMission();
     const ids = ["near", "mid", "far"];
     const start = ids.map((id) => translateY(depthEl(fg, id)));
     setProgress(0.7);
@@ -139,13 +182,13 @@ describe("ForegroundLayer root contract (characterized baseline)", () => {
     expect(ids.map((id) => translateY(depthEl(fg, id)))).toEqual(start);
   });
 
-  it("leaves the stationary background and the timeline layer alongside it", async () => {
+  it("leaves the stationary background alongside it and no timeline on the centre plane", async () => {
     const fg = await renderAscension();
     setProgress(0.6);
     const bg = screen.getByTestId("layer-background");
     expect(bg.style.transform).toBe("");
     expect(bg).toHaveClass("pointer-events-none");
-    expect(screen.getByTestId("layer-timeline")).toBeInTheDocument();
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
     expect(fg).toBeInTheDocument();
   });
 });

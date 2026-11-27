@@ -93,12 +93,10 @@ const idOf = (r: number[]): string =>
   `${r[FIELD.homeX]}|${r[FIELD.homeY]}|${r[FIELD.seed]}`;
 
 describe("swimmer world configuration", () => {
-  it("uses two layers (far, mid) with parallax factors 1/3 and a far-heavy population ordering", () => {
-    expect(LAYER_CONFIGS.far.parallax).toBe(1);
-    // Mid parallax factor is retuned on purpose (3 -> 7); only the ordering is a baseline.
-    expect(LAYER_CONFIGS.mid.parallax).toBeGreaterThan(
-      LAYER_CONFIGS.far.parallax,
-    );
+  it("uses two layers (far, mid) with parallax far < mid < timeline and a far-heavy population ordering", () => {
+    // Parallax factors are retuned on purpose (far 0.2, mid 0.45); only the ordering is a baseline.
+    expect(LAYER_CONFIGS.far.parallax).toBeLessThan(LAYER_CONFIGS.mid.parallax);
+    expect(LAYER_CONFIGS.mid.parallax).toBeLessThan(1);
     expect([...LAYER_NAMES]).toEqual(["far", "mid"]);
     expect(Object.keys(LAYER_CONFIGS).sort()).toEqual(["far", "mid"]);
     // Exact population targets are intentionally tunable; only the ordering is a baseline.

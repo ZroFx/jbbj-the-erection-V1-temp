@@ -110,7 +110,7 @@ describe("opening scene gate", () => {
     expect(overlay.style.opacity).toBe("1");
     // Content is already mounted behind the gate (not deferred).
     expect(screen.getByTestId("hero-title")).toBeInTheDocument();
-    expect(screen.getByTestId("layer-timeline")).toBeInTheDocument();
+    expect(screen.getByTestId("layer-foreground")).toBeInTheDocument();
     expect(screen.getByTestId("current-mc")).toBeInTheDocument();
   });
 

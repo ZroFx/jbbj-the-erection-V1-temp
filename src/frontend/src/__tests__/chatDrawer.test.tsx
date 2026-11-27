@@ -19,6 +19,11 @@ import {
 import { ChatDrawer } from "../components/chat/ChatDrawer";
 import { useAscensionController } from "../hooks/useAscensionController";
 import {
+  CAMERA_ANCHORS,
+  getCameraTarget,
+  getCameraY,
+} from "../lib/ascension/cameraController";
+import {
   SCENE_DEPTH,
   drawerWidthPx,
   getOpenness,
@@ -28,7 +33,12 @@ import {
 } from "../lib/ascension/sceneOffset";
 import { useAscensionStore } from "../lib/ascension/store";
 import { useChatDrawerStore } from "../lib/chat/chatDrawerStore";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  enterErectionNav,
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 vi.mock("@/components/chat/ProposalsCarousel", () => ({
   ProposalsCarousel: () => null,
@@ -155,6 +165,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetSpatialNav();
   useChatDrawerStore.getState().setOpen(false);
   settle();
   vi.useRealTimers();
@@ -339,6 +350,8 @@ describe("wheel and touch over the drawer never reach the scroll controller", ()
       useAscensionController();
       return <ChatDrawer />;
     }
+    // The timeline scroll target only follows the wheel on the ERECTION tab.
+    enterErectionNav();
     render(<Harness />);
     act(() => useChatDrawerStore.getState().setOpen(true));
     settle();
@@ -358,6 +371,28 @@ describe("wheel and touch over the drawer never reach the scroll controller", ()
     fireEvent.wheel(document.body, { deltaY: -200 });
     settle(1_000);
     expect(useAscensionStore.getState().target).toBeGreaterThan(0.5);
+  });
+
+  it("on JBBJ the open drawer does not move the camera, while page wheel glides it to the information section", () => {
+    function Harness() {
+      useAscensionController();
+      return <ChatDrawer />;
+    }
+    resetSpatialNav();
+    render(<Harness />);
+    act(() => useChatDrawerStore.getState().setOpen(true));
+    settle();
+    expect(getCameraTarget()).toBe(CAMERA_ANCHORS.jbbj);
+
+    fireEvent.wheel(screen.getByTestId("chat-drawer-panel"), { deltaY: 200 });
+    settle(1_000);
+    expect(getCameraTarget()).toBe(CAMERA_ANCHORS.jbbj);
+    expect(getCameraY()).toBe(0);
+
+    fireEvent.wheel(document.body, { deltaY: 200 });
+    settle(3_000);
+    expect(getCameraTarget()).toBe(CAMERA_ANCHORS.info);
+    expect(getCameraY()).toBeGreaterThan(0);
   });
 });
 

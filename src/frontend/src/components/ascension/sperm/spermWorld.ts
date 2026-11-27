@@ -44,6 +44,16 @@ type Settings = ReturnType<typeof useSpermSettings.getState>;
 const PACK_PAD_FRACTION = 0.5;
 const REPACK_SCROLL_FRACTION = 0.25;
 
+/**
+ * Extra vertical travel multiplier of the FAR layer relative to its configured
+ * parallax, applied in the one shared transform below so browsing and racing
+ * behave identically. Camera depth order, as speed relative to the timeline
+ * rail (1x): background 0 < FAR (0.2 x this) < MID (0.45) < rail 1 < cards
+ * 1.12 < hero. Even at the debug parallax strength maximum (2) both swimmer
+ * layers stay slower than the rail.
+ */
+export const FAR_DRIFT_BOOST = 1;
+
 export interface SpermWorld {
   manager: ChunkManager;
   /** Layers owned by this world (others are never packed or tracked). */
@@ -210,7 +220,10 @@ export function syncView(
   for (const layer of LAYER_NAMES) {
     // The visual-only elastic overscroll (px) shifts every layer equally.
     view.scrollY[layer] =
-      timelinePx * LAYER_CONFIGS[layer].parallax * settings.parallaxStrength +
+      timelinePx *
+        LAYER_CONFIGS[layer].parallax *
+        (layer === "far" ? FAR_DRIFT_BOOST : 1) *
+        settings.parallaxStrength +
       overscroll;
     view.populations[layer] = settings.populations[layer];
   }

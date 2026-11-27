@@ -26,7 +26,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import "@testing-library/jest-dom/vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   afterEach,
   beforeAll,
@@ -38,8 +45,13 @@ import {
 } from "vitest";
 import App from "../App";
 import { HeroBranding } from "../components/ascension/HeroBranding";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
 import { installDomShims, makeQueryClient, resetInfra } from "./mockInfra";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 vi.mock(
   "@caffeineai/core-infrastructure",
@@ -66,7 +78,12 @@ beforeEach(() => {
   resetAscensionStore();
   resetInfra();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+  // Navigating tabs pushes a real URL in jsdom; start every test on JBBJ.
+  window.history.replaceState({}, "", "/");
+});
 
 describe("navigation links keep the shared hover hook (adjacent baseline)", () => {
   it("applies the nav-item class to every primary link and the action link", async () => {
@@ -78,16 +95,22 @@ describe("navigation links keep the shared hover hook (adjacent baseline)", () =
     await screen.findByRole("navigation", { name: "Primary" });
 
     // Every primary destination carries the shared styling hook.
-    for (const testId of ["nav-home", "nav-profile"]) {
+    for (const testId of ["nav-mission", "nav-erection"]) {
       expect(screen.getByTestId(testId)).toHaveClass("nav-item");
     }
-    // The action button ("CREATE", formerly "Create Pledge") is a nav item
-    // too. It lives in the header's action cluster (outside the <nav>) and is
-    // visible at all sizes; query it by its stable data-ocid.
-    const action = document.querySelector<HTMLElement>(
-      '[data-ocid="nav.create.link"]',
-    );
-    expect(action).not.toBeNull();
+    // The action button ("CREATE") is a nav item too. It is only shown on the
+    // ERECTION tab, lives in the header's action cluster (outside the <nav>)
+    // and is queried by its stable data-ocid.
+    act(() => {
+      fireEvent.click(screen.getByTestId("nav-erection"));
+    });
+    const action = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-ocid="nav.create.link"]',
+      );
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
     expect(action).toHaveClass("nav-item");
   });
 
@@ -108,10 +131,19 @@ describe("navigation links keep the shared hover hook (adjacent baseline)", () =
       </QueryClientProvider>,
     );
     await screen.findByTestId("current-mc");
-    const home = screen.getByTestId("nav-home");
-    const profile = screen.getByTestId("nav-profile");
-    expect(home).toHaveAttribute("aria-current", "page");
-    expect(profile).not.toHaveAttribute("aria-current");
+    // The landing route is JBBJ, which is no longer a nav tab, so navigate to
+    // MISSION to observe the current-page treatment on a real tab.
+    act(() => {
+      fireEvent.click(screen.getByTestId("nav-mission"));
+    });
+    const current = await waitFor(() => {
+      const el = screen.getByTestId("nav-mission");
+      expect(el).toHaveAttribute("aria-current", "page");
+      return el;
+    });
+    const other = screen.getByTestId("nav-erection");
+    expect(current).toHaveAttribute("aria-current", "page");
+    expect(other).not.toHaveAttribute("aria-current");
     // The active treatment is driven by aria-current in the stylesheet.
     expect(ruleBody('.nav-item[aria-current="page"]')).toMatch(
       /font-weight:\s*700/,
@@ -151,7 +183,9 @@ describe("nav hover stays layout-neutral (adjacent baseline)", () => {
 });
 
 describe("hero fade is independent of the logo scale (adjacent baseline)", () => {
-  it("fades the hero over the first 5% of progress regardless of the scale", () => {
+  it("fades the hero over the first 5% of progress regardless of the scale (non-JBBJ tabs)", () => {
+    // The JBBJ tab ignores the scroll fade, so check it on another tab.
+    act(() => useSpatialNavStore.getState().setSection("mission"));
     const { container, rerender } = render(<HeroBranding progress={0} />);
     const root = container.firstElementChild as HTMLElement;
     expect(Number(root.style.opacity)).toBe(1);

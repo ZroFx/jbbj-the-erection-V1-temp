@@ -175,7 +175,7 @@ describe("InflatedLogoHover living layers", () => {
   });
 
   it.each([true, false])(
-    "logo zone clicks still work with living enabled=%s (MISSION navigates, JBBJ opens its dialog)",
+    "logo zone clicks still work with living enabled=%s (MISSION navigates, JBBJ stays on its tab)",
     (enabled) => {
       act(() => setVisualSetting("livingLogoEnabled", enabled));
       render(<InflatedLogoHover scale={1} />);
@@ -186,7 +186,8 @@ describe("InflatedLogoHover living layers", () => {
       });
       expect(useSpatialNavStore.getState().section).toBe("mission");
       fireEvent.click(screen.getByTestId("hover-zone-jbbj"));
-      expect(useDialogStore.getState().tokenOpen).toBe(true);
+      expect(useDialogStore.getState().tokenOpen).toBe(false);
+      expect(useSpatialNavStore.getState().section).toBe("jbbj");
     },
   );
 

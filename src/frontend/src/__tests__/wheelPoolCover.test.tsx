@@ -5,9 +5,11 @@ import { ASCENSION_CONFIG as C } from "../lib/ascension/config";
 import { useAscensionStore } from "../lib/ascension/store";
 import {
   type FrameClock,
+  enterErectionNav,
   installFrameClock,
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
 } from "./testUtils";
 
 /**
@@ -34,10 +36,12 @@ beforeEach(() => {
   clock = installFrameClock();
   installMatchMedia(false);
   resetAscensionStore();
+  enterErectionNav();
   renderHook(() => useAscensionController());
 });
 afterEach(() => {
   cleanup();
+  resetSpatialNav();
   vi.unstubAllGlobals();
 });
 

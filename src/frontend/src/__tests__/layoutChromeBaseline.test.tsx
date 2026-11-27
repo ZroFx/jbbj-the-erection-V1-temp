@@ -70,6 +70,11 @@ describe("header action cluster", () => {
     renderApp();
     await screen.findByRole("navigation", { name: "Primary" });
 
+    // CREATE is visible only on the ERECTION tab: absent on the JBBJ landing.
+    expect(ocid("nav.create.link")).toBeNull();
+    await user.click(screen.getByTestId("nav-erection"));
+    await waitFor(() => expect(ocid("nav.create.link")).not.toBeNull());
+
     // Reconciled: the old "Create Pledge" link is now a CREATE button that
     // opens a chooser. No "hidden below lg" class, so it is reachable on mobile.
     expect(ocid("nav.create_pledge.link")).toBeNull();
@@ -100,8 +105,10 @@ describe("header action cluster", () => {
     await waitFor(() => expect(window.location.pathname).toBe("/pledge/new"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     // Primary nav links are not current on the pledge route.
-    expect(screen.getByTestId("nav-home")).not.toHaveAttribute("aria-current");
-    expect(screen.getByTestId("nav-profile")).not.toHaveAttribute(
+    expect(screen.getByTestId("nav-mission")).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(screen.getByTestId("nav-erection")).not.toHaveAttribute(
       "aria-current",
     );
   });
@@ -156,8 +163,8 @@ describe("existing routes keep rendering inside the shell", () => {
   it("renders the home page at / with the shell header beside it", async () => {
     renderApp();
     expect(await screen.findByTestId("current-mc")).toBeInTheDocument();
-    expect(screen.getByTestId("layer-timeline")).toBeInTheDocument();
-    expect(screen.getByTestId("nav-home")).toBeInTheDocument();
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
+    expect(screen.getByTestId("nav-mission")).toBeInTheDocument();
     expect(ocid("nav.signin.button")).not.toBeNull();
   });
 
@@ -166,7 +173,7 @@ describe("existing routes keep rendering inside the shell", () => {
     const first = renderApp();
     await screen.findByRole("navigation", { name: "Primary" });
     expect(screen.queryByTestId("current-mc")).toBeNull();
-    expect(screen.getByTestId("nav-home")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-mission")).toBeInTheDocument();
     first.unmount();
 
     window.history.replaceState(null, "", "/profile");
@@ -178,9 +185,9 @@ describe("existing routes keep rendering inside the shell", () => {
 
     window.history.replaceState(null, "", "/definitely-not-a-route");
     renderApp();
-    await screen.findByTestId("nav-home");
+    await screen.findByTestId("nav-mission");
     expect(screen.queryByTestId("current-mc")).toBeNull();
-    expect(screen.getByTestId("nav-profile")).not.toHaveAttribute(
+    expect(screen.getByTestId("nav-mission")).not.toHaveAttribute(
       "aria-current",
     );
   });

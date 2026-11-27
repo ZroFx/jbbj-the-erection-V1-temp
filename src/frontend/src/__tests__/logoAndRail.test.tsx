@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { HeroBranding } from "../components/ascension/HeroBranding";
 import { TimelineLayer } from "../components/ascension/TimelineLayer";
@@ -8,8 +8,13 @@ import {
   TIMELINE_COLORS as TC,
 } from "../lib/ascension/config";
 import { mcToProgress, trackY } from "../lib/ascension/scale";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
+import { resetSpatialNav } from "./testUtils";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 const noop = () => {};
 
@@ -43,18 +48,18 @@ describe("hero logo image", () => {
     expect(logo.getAttribute("src")).toMatch(/\.png$/i);
   });
 
-  it("keeps the scroll cue next to the logo and renders no slogan", () => {
+  it("renders no scroll cue and no slogan next to the logo", () => {
     render(<HeroBranding progress={0} />);
     expect(screen.queryByTestId("hero-slogan")).toBeNull();
     expect(screen.queryByText("HOW HARD R U?")).toBeNull();
     // The tagline subtitle was intentionally removed from the hero.
     expect(screen.queryByTestId("hero-subtitle")).toBeNull();
-    expect(screen.getByTestId("ascend-cue")).toHaveTextContent(
-      "Scroll up to ascend",
-    );
+    expect(screen.queryByTestId("ascend-cue")).toBeNull();
   });
 
-  it("fades the logo out together with the hero root", () => {
+  it("fades the logo out together with the hero root (non-JBBJ tabs)", () => {
+    // The JBBJ tab ignores the scroll fade, so check it on another tab.
+    act(() => useSpatialNavStore.getState().setSection("mission"));
     const { container, rerender } = render(<HeroBranding progress={0} />);
     const root = container.firstElementChild as HTMLElement;
     expect(Number(root.style.opacity)).toBe(1);

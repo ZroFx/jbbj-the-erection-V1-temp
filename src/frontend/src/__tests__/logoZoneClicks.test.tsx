@@ -1,11 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   afterEach,
   beforeAll,
@@ -16,16 +10,10 @@ import {
   vi,
 } from "vitest";
 import { InflatedLogoHover } from "../components/ascension/InflatedLogoHover";
-import { mcToProgress } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
 import { resetMarketStore } from "../lib/market/marketStore";
 import { useDialogStore } from "../lib/ui/dialogStore";
 import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
-import {
-  installFakeClient,
-  makeFakeClient,
-  tokenJson,
-} from "./marketTestUtils";
 import { installDomShims } from "./mockInfra";
 import {
   installMatchMedia,
@@ -58,20 +46,11 @@ afterEach(() => {
 const zone = (id: "jbbj" | "mission" | "erection") =>
   screen.getByTestId(`hover-zone-${id}`);
 
-async function renderWithLiveMc() {
-  installFakeClient(
-    makeFakeClient({
-      token: tokenJson("0.05"),
-      ledger: { totalSupply: 800_000_000_000_000n, decimals: 8 }, // $400K
-    }),
-  );
-  render(<InflatedLogoHover scale={1} />);
-  // Wait for the live market cap to land in the market store.
-  await act(async () => {
-    const { refreshMarket } = await import("../lib/market/marketStore");
-    await refreshMarket({ force: true });
+const noDialogs = () =>
+  expect(useDialogStore.getState()).toMatchObject({
+    tokenOpen: false,
+    missionOpen: false,
   });
-}
 
 describe("logo zones are buttons", () => {
   it("exposes JBBJ, MISSION and ERECTION as labelled, focusable buttons", () => {
@@ -81,30 +60,34 @@ describe("logo zones are buttons", () => {
       expect(zone(id)).toHaveAttribute("tabindex", "0");
       expect(zone(id)).toHaveAccessibleName();
     }
-    expect(zone("jbbj")).toHaveAccessibleName(/token/i);
+    expect(zone("jbbj")).toHaveAccessibleName("JBBJ");
     expect(zone("mission")).toHaveAccessibleName(/mission/i);
+    expect(zone("erection")).toHaveAccessibleName(/erection/i);
   });
 });
 
-describe("JBBJ and MISSION zones", () => {
-  it("click on JBBJ opens only the token info dialog", () => {
+describe("zone navigation", () => {
+  it("click on JBBJ stays on the JBBJ tab and opens no popup", () => {
     render(<InflatedLogoHover scale={1} />);
     fireEvent.click(zone("jbbj"));
-    expect(useDialogStore.getState()).toMatchObject({
-      tokenOpen: true,
-      missionOpen: false,
-    });
+    noDialogs();
+    expect(useSpatialNavStore.getState().section).toBe("jbbj");
   });
 
-  it("click on MISSION goes to the Mission section and opens no popup", () => {
+  it("click on MISSION goes to the Mission tab and opens no popup", () => {
     render(<InflatedLogoHover scale={1} />);
-    expect(useSpatialNavStore.getState().section).toBe("erection");
+    expect(useSpatialNavStore.getState().section).toBe("jbbj");
     fireEvent.click(zone("mission"));
-    expect(useDialogStore.getState()).toMatchObject({
-      tokenOpen: false,
-      missionOpen: false,
-    });
+    noDialogs();
     expect(useSpatialNavStore.getState().section).toBe("mission");
+  });
+
+  it("click on ERECTION goes to the Erection tab without moving the scroll target", () => {
+    render(<InflatedLogoHover scale={1} />);
+    fireEvent.click(zone("erection"));
+    noDialogs();
+    expect(useSpatialNavStore.getState().section).toBe("erection");
+    expect(useAscensionStore.getState().target).toBe(0);
   });
 
   it("MISSION asks the registered router navigator for the mission section", () => {
@@ -113,67 +96,32 @@ describe("JBBJ and MISSION zones", () => {
     render(<InflatedLogoHover scale={1} />);
     fireEvent.click(zone("mission"));
     expect(navigator).toHaveBeenCalledWith("mission");
+    fireEvent.click(zone("erection"));
+    expect(navigator).toHaveBeenCalledWith("erection");
     expect(useDialogStore.getState().missionOpen).toBe(false);
   });
 
-  it("Enter and Space activate JBBJ and MISSION; other keys do not", () => {
+  it("Enter and Space activate zones; other keys do not", () => {
     render(<InflatedLogoHover scale={1} />);
-    fireEvent.keyDown(zone("jbbj"), { key: "a" });
+    fireEvent.keyDown(zone("erection"), { key: "a" });
     fireEvent.keyDown(zone("mission"), { key: "Tab" });
-    expect(useDialogStore.getState()).toMatchObject({
-      tokenOpen: false,
-      missionOpen: false,
-    });
-    expect(useSpatialNavStore.getState().section).toBe("erection");
+    expect(useSpatialNavStore.getState().section).toBe("jbbj");
 
-    fireEvent.keyDown(zone("jbbj"), { key: "Enter" });
-    expect(useDialogStore.getState().tokenOpen).toBe(true);
     fireEvent.keyDown(zone("mission"), { key: " " });
     expect(useSpatialNavStore.getState().section).toBe("mission");
-    expect(useDialogStore.getState().missionOpen).toBe(false);
+    fireEvent.keyDown(zone("erection"), { key: "Enter" });
+    expect(useSpatialNavStore.getState().section).toBe("erection");
+    noDialogs();
   });
 
-  it("does nothing once the hero is no longer interactive", () => {
+  it("does nothing once the JBBJ tab is no longer interactive", () => {
     render(<InflatedLogoHover scale={1} interactive={false} />);
     expect(zone("jbbj")).toHaveAttribute("aria-disabled", "true");
     expect(zone("jbbj")).toHaveAttribute("tabindex", "-1");
-    fireEvent.click(zone("jbbj"));
     fireEvent.click(zone("mission"));
-    fireEvent.keyDown(zone("jbbj"), { key: "Enter" });
-    expect(useDialogStore.getState()).toMatchObject({
-      tokenOpen: false,
-      missionOpen: false,
-    });
-    expect(useSpatialNavStore.getState().section).toBe("erection");
-  });
-});
-
-describe("ERECTION zone", () => {
-  it("sets the scroll target to mcToProgress(liveMc) on click and keyboard", async () => {
-    await renderWithLiveMc();
-    const expected = mcToProgress(400_000);
-    expect(expected).toBeGreaterThan(0);
-    expect(expected).toBeLessThan(1);
-
-    expect(useAscensionStore.getState().target).toBe(0);
     fireEvent.click(zone("erection"));
-    expect(useAscensionStore.getState().target).toBeCloseTo(expected, 8);
-
-    act(() => useAscensionStore.getState().setTarget(0.9));
-    fireEvent.keyDown(zone("erection"), { key: "Enter" });
-    expect(useAscensionStore.getState().target).toBeCloseTo(expected, 8);
-    // It moves the scroll target only; no dialog opens.
-    expect(useDialogStore.getState()).toMatchObject({
-      tokenOpen: false,
-      missionOpen: false,
-    });
-  });
-
-  it("leaves the scroll target alone while the live market cap is unavailable", () => {
-    installFakeClient(makeFakeClient()); // all sources offline
-    render(<InflatedLogoHover scale={1} />);
-    act(() => useAscensionStore.getState().setTarget(0.42));
-    fireEvent.click(zone("erection"));
-    expect(useAscensionStore.getState().target).toBe(0.42);
+    fireEvent.keyDown(zone("mission"), { key: "Enter" });
+    noDialogs();
+    expect(useSpatialNavStore.getState().section).toBe("jbbj");
   });
 });

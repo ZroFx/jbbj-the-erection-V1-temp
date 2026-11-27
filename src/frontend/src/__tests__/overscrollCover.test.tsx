@@ -12,9 +12,11 @@ import {
 import { progressToMc } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
 import {
+  enterErectionNav,
   installFrameClock,
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   touch,
 } from "./testUtils";
 
@@ -166,9 +168,12 @@ describe("controller overscroll at the timeline ends", () => {
     clock = installFrameClock();
     installMatchMedia(false);
     resetAscensionStore();
+    // Wheel and touch drive the MC scroll (and its overscroll) on ERECTION.
+    enterErectionNav();
   });
   afterEach(() => {
     cleanup();
+    resetSpatialNav();
     vi.unstubAllGlobals();
   });
 

@@ -1,6 +1,8 @@
 import {
   SECTION_PATH,
   type Section,
+  glideToSection,
+  isMainSection,
   sectionForPath,
   useSpatialNavStore,
 } from "@/lib/ui/spatialNavStore";
@@ -20,16 +22,13 @@ import { ChatDrawer } from "./chat/ChatDrawer";
 import { CreateChooserDialog } from "./create/CreateChooserDialog";
 import { RadioPlayer } from "./radio/RadioPlayer";
 import { AdminMenu } from "./shared/AdminMenu";
-import { AuthControl } from "./shared/AuthControl";
+import { AuthControl, ProfileIconButton } from "./shared/AuthControl";
 import { NotificationBell } from "./shared/NotificationBell";
 import { ProfileGate } from "./shared/ProfileGate";
 
 export const navLinkClass =
   "nav-item inline-flex h-11 items-center px-1.5 text-[11px] md:px-2 md:text-xs";
 export const navLinkActiveClass = navLinkClass;
-/** Center tab: about 1.4x the size of the side tabs. */
-const navLinkCenterClass =
-  "nav-item inline-flex h-11 items-center px-1.5 text-[15px] font-bold md:px-2 md:text-[17px]";
 
 function NavDot() {
   return (
@@ -43,6 +42,11 @@ export function Layout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const section = sectionForPath(pathname);
+  const mainSection = useSpatialNavStore((s) => s.mainSection);
+  // The active tab is the one shown beneath the profile overlay.
+  const activeTab =
+    section === null ? null : isMainSection(section) ? section : mainSection;
+  const profileOpen = section === "profile";
   const setSection = useSpatialNavStore((s) => s.setSection);
   const setNavigator = useSpatialNavStore((s) => s.setNavigator);
   const [createOpen, setCreateOpen] = useState(false);
@@ -58,23 +62,31 @@ export function Layout() {
   useEffect(() => {
     if (section !== null) setSection(section);
   }, [section, setSection]);
+  const toggleProfile = () => goTo(profileOpen ? mainSection : "profile");
   const year = new Date().getFullYear();
   const host = encodeURIComponent(window.location.hostname);
 
   return (
     <div className="relative h-dvh overflow-hidden bg-background">
       <header className="fixed inset-x-0 top-0 z-50 bg-gradient-to-b from-background/80 to-transparent">
-        <div className="absolute right-3 top-full mt-1 flex items-center gap-5 md:right-6 md:top-0 md:mt-0 md:h-16">
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            aria-haspopup="dialog"
-            data-ocid="nav.create.link"
-            className="nav-item inline-flex h-11 items-center gap-2 px-1.5 text-xs"
-          >
-            <Plus className="h-3 w-3" strokeWidth={1.5} />
-            CREATE
-          </button>
+        <div className="absolute right-3 top-0 flex h-14 items-center md:right-6 md:h-16">
+          <ProfileIconButton active={profileOpen} onToggle={toggleProfile} />
+        </div>
+        <div className="absolute right-3 top-full mt-1 flex items-center gap-3 md:right-[4.75rem] md:top-0 md:mt-0 md:h-16 lg:gap-5">
+          {/* CREATE belongs to the ERECTION tab only. */}
+          {activeTab === "erection" && (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              aria-haspopup="dialog"
+              aria-label="Create"
+              data-ocid="nav.create.link"
+              className="nav-item inline-flex h-11 items-center gap-2 px-1.5 text-xs"
+            >
+              <Plus className="h-4 w-4 lg:h-3 lg:w-3" strokeWidth={1.5} />
+              <span className="hidden lg:inline">CREATE</span>
+            </button>
+          )}
           <NotificationBell />
           <AuthControl onCreate={() => setCreateOpen(true)} />
         </div>
@@ -86,30 +98,22 @@ export function Layout() {
             to="/mission"
             data-ocid="nav.mission.link"
             data-testid="nav-mission"
-            aria-current={section === "mission" ? "page" : undefined}
+            onClick={() => glideToSection("mission")}
+            aria-current={activeTab === "mission" ? "page" : undefined}
             className={navLinkClass}
           >
             MISSION
           </Link>
           <NavDot />
           <Link
-            to="/"
-            data-ocid="nav.home.link"
-            data-testid="nav-home"
-            aria-current={section === "erection" ? "page" : undefined}
-            className={navLinkCenterClass}
-          >
-            THE ERECTION
-          </Link>
-          <NavDot />
-          <Link
-            to="/profile"
-            data-ocid="nav.profile.link"
-            data-testid="nav-profile"
-            aria-current={section === "profile" ? "page" : undefined}
+            to="/erection"
+            data-ocid="nav.erection.link"
+            data-testid="nav-erection"
+            onClick={() => glideToSection("erection")}
+            aria-current={activeTab === "erection" ? "page" : undefined}
             className={navLinkClass}
           >
-            PROFILE
+            ERECTION
           </Link>
           <AdminMenu
             separator={<NavDot />}

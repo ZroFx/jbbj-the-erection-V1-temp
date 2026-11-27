@@ -9,14 +9,18 @@ vi.mock("@/components/MissionDialog", () => ({
 vi.mock("@/pages/Profile", () => ({
   ProfileContent: () => <p>profile content</p>,
 }));
+vi.mock("@/components/mission/MissionChallenges", () => ({
+  MissionChallenges: () => <p>mission challenges</p>,
+}));
 
 import {
   SpatialPages,
   useSpatialScrollGate,
 } from "../components/ascension/SpatialPages";
-import { snapSection } from "../lib/ascension/sceneOffset";
 import { useAscensionStore } from "../lib/ascension/store";
 import {
+  MAIN_SECTIONS,
+  SECTION_CAMERA_ANCHOR,
   SECTION_PATH,
   SECTION_POSITION,
   type Section,
@@ -24,6 +28,7 @@ import {
   sectionForPath,
   useSpatialNavStore,
 } from "../lib/ui/spatialNavStore";
+import { enterErectionNav, resetSpatialNav } from "./testUtils";
 
 function Gate() {
   useSpatialScrollGate();
@@ -31,8 +36,7 @@ function Gate() {
 }
 
 function resetSpatial(): void {
-  useSpatialNavStore.setState({ section: "erection", navigator: null });
-  snapSection(0);
+  resetSpatialNav();
 }
 
 beforeEach(() => {
@@ -45,9 +49,10 @@ afterEach(() => {
 });
 
 describe("sectionForPath", () => {
-  it("maps /mission, /, /profile to their sections", () => {
+  it("maps /mission, / (JBBJ), /erection and /profile to their sections", () => {
     expect(sectionForPath("/mission")).toBe("mission");
-    expect(sectionForPath("/")).toBe("erection");
+    expect(sectionForPath("/")).toBe("jbbj");
+    expect(sectionForPath("/erection")).toBe("erection");
     expect(sectionForPath("/profile")).toBe("profile");
   });
 
@@ -63,11 +68,17 @@ describe("sectionForPath", () => {
   });
 
   it("keeps the section/path/position tables consistent", () => {
-    for (const s of ["mission", "erection", "profile"] as Section[]) {
+    for (const s of ["mission", "jbbj", "erection", "profile"] as Section[]) {
       expect(sectionForPath(SECTION_PATH[s])).toBe(s);
     }
-    expect(SECTION_POSITION.mission).toBeLessThan(SECTION_POSITION.erection);
-    expect(SECTION_POSITION.erection).toBeLessThan(SECTION_POSITION.profile);
+  });
+
+  it("pans MISSION one viewport left, keeps JBBJ/ERECTION centred and PROFILE right", () => {
+    expect(SECTION_POSITION.mission).toBe(-1);
+    expect(SECTION_POSITION.jbbj).toBe(0);
+    expect(SECTION_POSITION.erection).toBe(0);
+    expect(SECTION_POSITION.profile).toBe(1);
+    expect(MAIN_SECTIONS).toEqual(["mission", "jbbj", "erection"]);
   });
 });
 
@@ -100,8 +111,9 @@ describe("useSpatialScrollGate", () => {
     );
   }
 
-  it("lets everything through on the erection section", () => {
+  it("lets everything through on the erection section once the camera has arrived", () => {
     const { reached, cleanupListeners } = setup();
+    act(() => enterErectionNav());
     pointerDown(1);
     document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     document.body.dispatchEvent(
@@ -109,6 +121,32 @@ describe("useSpatialScrollGate", () => {
     );
     cleanupListeners();
     expect(reached).toEqual(["pointerdown:1", "wheel", "keydown"]);
+  });
+
+  it("holds the erection scroll back while the camera is not in the upper slot", () => {
+    const { reached, cleanupListeners } = setup();
+    act(() => useSpatialNavStore.getState().setSection("erection"));
+    pointerDown(1);
+    document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    cleanupListeners();
+    expect(reached).toEqual([]);
+  });
+
+  it("lets wheel through on the JBBJ landing tab to drive the shared camera", () => {
+    const { reached, cleanupListeners } = setup();
+    document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    pointerDown(1);
+    cleanupListeners();
+    // Wheel reaches the camera controller; middle-click autoscroll does not.
+    expect(reached).toEqual(["wheel"]);
+  });
+
+  it("cuts wheel off on the MISSION tab", () => {
+    const { reached, cleanupListeners } = setup();
+    act(() => useSpatialNavStore.getState().setSection("mission"));
+    document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+    cleanupListeners();
+    expect(reached).toEqual([]);
   });
 
   it("lets a primary-button pointerdown through off the erection section", () => {
@@ -139,7 +177,7 @@ describe("useSpatialScrollGate", () => {
     const { reached, cleanupListeners } = setup();
     act(() => useSpatialNavStore.getState().setSection("mission"));
     pointerDown(1);
-    act(() => useSpatialNavStore.getState().setSection("erection"));
+    act(() => enterErectionNav());
     pointerDown(1);
     cleanupListeners();
     expect(reached).toEqual(["pointerdown:1"]);
@@ -151,11 +189,13 @@ describe("SpatialPages and section switching", () => {
     render(<SpatialPages />);
     expect(screen.getByTestId("spatial-pages")).toHaveAttribute(
       "data-section",
-      "erection",
+      "jbbj",
     );
     expect(screen.queryByText("profile content")).not.toBeInTheDocument();
 
     act(() => useSpatialNavStore.getState().setSection("profile"));
+    // The tab beneath the profile overlay is remembered.
+    expect(useSpatialNavStore.getState().mainSection).toBe("jbbj");
     expect(screen.getByTestId("spatial-profile")).toHaveAttribute(
       "data-active",
       "true",
@@ -165,6 +205,10 @@ describe("SpatialPages and section switching", () => {
       "false",
     );
     expect(screen.getByText("profile content")).toBeInTheDocument();
+    // The MISSION explainer panel sits one viewport to the LEFT of the landing.
+    expect(screen.getByTestId("spatial-mission")).toHaveStyle({
+      left: "-100%",
+    });
   });
 
   it("switches goToSection directly to the section when no router navigator is set", () => {
@@ -177,17 +221,30 @@ describe("SpatialPages and section switching", () => {
     useSpatialNavStore.getState().setNavigator(navigator);
     goToSection("profile");
     expect(navigator).toHaveBeenCalledWith("profile");
-    expect(useSpatialNavStore.getState().section).toBe("erection");
+    expect(useSpatialNavStore.getState().section).toBe("jbbj");
   });
 
   it("leaves MC progress and target untouched across MISSION/PROFILE round trips", () => {
     useAscensionStore.setState({ progress: 0.37, target: 0.37 });
     render(<SpatialPages />);
-    for (const s of ["mission", "profile", "erection"] as Section[]) {
+    for (const s of ["mission", "profile", "erection", "jbbj"] as Section[]) {
       act(() => useSpatialNavStore.getState().setSection(s));
       expect(useAscensionStore.getState().progress).toBe(0.37);
       expect(useAscensionStore.getState().target).toBe(0.37);
     }
-    expect(useSpatialNavStore.getState().section).toBe("erection");
+    expect(useSpatialNavStore.getState().section).toBe("jbbj");
+  });
+
+  it("places MISSION one viewport left, PROFILE one right and keeps the camera anchor", () => {
+    render(<SpatialPages />);
+    // MISSION is a horizontal destination: left:-100%, centre camera anchor.
+    expect(screen.getByTestId("spatial-mission")).toHaveStyle({
+      left: "-100%",
+    });
+    expect(SECTION_CAMERA_ANCHOR.mission).toBe("jbbj");
+    // ERECTION rides the upper world slot (the timeline).
+    expect(SECTION_CAMERA_ANCHOR.erection).toBe("upper");
+    // PROFILE is one viewport to the right.
+    expect(screen.getByTestId("spatial-profile")).toHaveStyle({ left: "100%" });
   });
 });

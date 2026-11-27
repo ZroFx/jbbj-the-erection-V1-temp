@@ -20,7 +20,6 @@ import {
 } from "vitest";
 import App from "../App";
 import { useChatDrawerStore } from "../lib/chat/chatDrawerStore";
-import { TOKEN_LEDGER_ID } from "../lib/market/types";
 import { useDialogStore } from "../lib/ui/dialogStore";
 import { ALICE, BOB, type FakeBackend } from "./fakeBackend";
 import {
@@ -78,30 +77,28 @@ function goTo(path: string) {
 }
 
 describe("primary navigation", () => {
-  it("is exactly MISSION (/mission) | THE ERECTION (/) | PROFILE (/profile), in that order, all real links", async () => {
+  it("is exactly MISSION (/mission) | ERECTION (/erection), in that order, all real links", async () => {
     renderApp();
     const nav = await screen.findByRole("navigation", { name: "Primary" });
     const items = Array.from(nav.querySelectorAll("a, button"));
-    expect(items.map((el) => el.textContent)).toEqual([
-      "MISSION",
-      "THE ERECTION",
-      "PROFILE",
-    ]);
-    expect(items.map((el) => el.tagName)).toEqual(["A", "A", "A"]);
+    expect(items.map((el) => el.textContent)).toEqual(["MISSION", "ERECTION"]);
+    expect(items.map((el) => el.tagName)).toEqual(["A", "A"]);
     expect(items[0]).toHaveAttribute("href", "/mission");
-    expect(items[1]).toHaveAttribute("href", "/");
-    expect(items[2]).toHaveAttribute("href", "/profile");
+    expect(items[1]).toHaveAttribute("href", "/erection");
     expect(within(nav).queryByText(/chat/i)).toBeNull();
+    // The JBBJ tab was removed; the avatar stays outside the nav.
+    expect(within(nav).queryByTestId("nav-jbbj")).toBeNull();
+    expect(screen.getByTestId("nav-profile")).toBeInTheDocument();
   });
 
-  it("slides to the Mission section from MISSION with no popup, and back to THE ERECTION", async () => {
+  it("switches to the MISSION explainer panel from JBBJ with no popup, and back to JBBJ", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByTestId("current-mc");
     expect(screen.queryByTestId("mission-dialog")).toBeNull();
     expect(screen.getByTestId("spatial-pages")).toHaveAttribute(
       "data-section",
-      "erection",
+      "jbbj",
     );
 
     await user.click(screen.getByTestId("nav-mission"));
@@ -112,6 +109,10 @@ describe("primary navigation", () => {
     );
     const mission = screen.getByTestId("spatial-mission");
     expect(mission).toHaveAttribute("data-active", "true");
+    // The MISSION panel is the explainer copy, not the race section.
+    expect(
+      within(mission).getByText("WELCOME TO THE ERECTION."),
+    ).toBeInTheDocument();
     expect(within(mission).getByText("HOW HARD R U?")).toBeInTheDocument();
     expect(screen.getByTestId("nav-mission")).toHaveAttribute(
       "aria-current",
@@ -121,8 +122,8 @@ describe("primary navigation", () => {
     expect(screen.queryByTestId("mission-dialog")).toBeNull();
     expect(useDialogStore.getState().missionOpen).toBe(false);
 
-    await user.click(screen.getByTestId("nav-home"));
-    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    await user.click(screen.getByTestId("nav-erection"));
+    await waitFor(() => expect(window.location.pathname).toBe("/erection"));
     expect(screen.getByTestId("spatial-pages")).toHaveAttribute(
       "data-section",
       "erection",
@@ -133,33 +134,44 @@ describe("primary navigation", () => {
     );
   });
 
-  it("keeps THE ERECTION and PROFILE as real routes", async () => {
+  it("keeps the profile overlay as a real route and returns to JBBJ from it", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByTestId("current-mc");
     await user.click(screen.getByTestId("nav-profile"));
     await waitFor(() => expect(window.location.pathname).toBe("/profile"));
     expect(screen.getByTestId("nav-profile")).toHaveAttribute(
-      "aria-current",
-      "page",
+      "aria-pressed",
+      "true",
     );
-    await user.click(screen.getByTestId("nav-home"));
+    await user.click(screen.getByTestId("nav-profile"));
     await waitFor(() => expect(window.location.pathname).toBe("/"));
     expect(await screen.findByTestId("current-mc")).toBeInTheDocument();
   });
 });
 
 describe("clickable logo zones in the running app", () => {
-  it("JBBJ opens the token info dialog with the ledger canister id", async () => {
+  it("JBBJ keeps the user on the JBBJ tab and opens no token dialog", async () => {
     const user = userEvent.setup();
     renderApp();
     await user.click(await screen.findByTestId("hover-zone-jbbj"));
-    const dialog = await screen.findByTestId("token-info-dialog");
-    expect(TOKEN_LEDGER_ID).toBe("ffi64-ziaaa-aaaam-qbg2q-cai");
-    expect(within(dialog).getByTestId("token-ledger-id")).toHaveTextContent(
-      "ffi64-ziaaa-aaaam-qbg2q-cai",
+    expect(screen.queryByTestId("token-info-dialog")).toBeNull();
+    expect(window.location.pathname).toBe("/");
+    expect(screen.getByTestId("spatial-pages")).toHaveAttribute(
+      "data-section",
+      "jbbj",
     );
-    expect(within(dialog).getByText("$JBBJ")).toBeInTheDocument();
+  });
+
+  it("ERECTION navigates to the Erection tab", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByTestId("hover-zone-erection"));
+    await waitFor(() => expect(window.location.pathname).toBe("/erection"));
+    expect(screen.getByTestId("spatial-pages")).toHaveAttribute(
+      "data-section",
+      "erection",
+    );
   });
 
   it("MISSION navigates to the Mission section instead of opening a popup", async () => {
@@ -176,13 +188,13 @@ describe("clickable logo zones in the running app", () => {
     expect(useDialogStore.getState().missionOpen).toBe(false);
   });
 
-  it("is reachable from the keyboard (Enter opens the token dialog)", async () => {
+  it("is reachable from the keyboard (Enter on ERECTION goes to the Erection tab)", async () => {
     const user = userEvent.setup();
     renderApp();
-    const zone = await screen.findByTestId("hover-zone-jbbj");
+    const zone = await screen.findByTestId("hover-zone-erection");
     zone.focus();
     await user.keyboard("{Enter}");
-    expect(await screen.findByTestId("token-info-dialog")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe("/erection"));
   });
 });
 
@@ -281,11 +293,11 @@ describe("homepage chat drawer", () => {
     expect(localStorage.getItem("jbbj.chatWidget.v1")).toBeNull();
   });
 
-  it("stays mounted, open and un-duplicated across MISSION, THE ERECTION and PROFILE, but not on other routes", async () => {
+  it("stays mounted, open and un-duplicated across MISSION, ERECTION and the profile overlay, but not on other routes", async () => {
     const user = userEvent.setup();
     renderApp();
     await openDrawer(user);
-    for (const id of ["nav-mission", "nav-profile", "nav-home"]) {
+    for (const id of ["nav-mission", "nav-profile", "nav-erection"]) {
       await user.click(screen.getByTestId(id));
       await waitFor(() =>
         expect(screen.getAllByTestId("chat-drawer")).toHaveLength(1),
@@ -310,6 +322,6 @@ describe("homepage chat drawer", () => {
     ).toBeNull();
     expect(screen.queryByRole("link", { name: /^chat$/i })).toBeNull();
     // The shared header remains.
-    expect(screen.getByTestId("nav-home")).toBeInTheDocument();
+    expect(screen.getByTestId("nav-mission")).toBeInTheDocument();
   });
 });

@@ -15,11 +15,18 @@ import { mcToProgress, progressToMc } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
 import {
   type FrameClock,
+  enterErectionNav,
   installFrameClock,
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   touch,
 } from "./testUtils";
+
+// Wheel, touch and keys drive the MC scroll target on ERECTION; on JBBJ they
+// glide the shared camera between the title and the information section.
+beforeEach(() => enterErectionNav());
+afterEach(() => resetSpatialNav());
 
 /**
  * Characterization baseline for the scroll-feel refinement.

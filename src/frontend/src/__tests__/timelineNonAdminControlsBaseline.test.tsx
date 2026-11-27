@@ -12,7 +12,7 @@ import {
 } from "vitest";
 import { useAscensionStore } from "../lib/ascension/store";
 import { resetMarketStore } from "../lib/market/marketStore";
-import AscensionPage from "../pages/Ascension";
+import TimelineHarness from "./TimelineHarness";
 import { ALICE, BOB, type FakeBackend } from "./fakeBackend";
 import {
   installDomShims,
@@ -53,10 +53,10 @@ afterEach(() => {
 });
 
 async function renderTimeline() {
-  renderWithRouter(AscensionPage, {
+  renderWithRouter(TimelineHarness, {
     routes: [{ path: "/challenge/$id", component: () => <p>challenge</p> }],
   });
-  await screen.findByTestId("layer-foreground");
+  await screen.findByTestId("layer-timeline");
   act(() => {
     useAscensionStore.setState({ target: 0.06, progress: 0.06 });
   });

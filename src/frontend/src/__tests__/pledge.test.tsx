@@ -10,7 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
-import { mcToProgress, trackY } from "../lib/ascension/scale";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import ChallengePage from "../pages/Challenge";
 import CreatePledgePage from "../pages/CreatePledge";
@@ -85,7 +85,7 @@ describe("create pledge", () => {
     expect(backend.calls.createPledge).not.toHaveBeenCalled();
   });
 
-  it("creates a $500K pledge, opens its challenge page, and places its marker at $500K on the timeline", async () => {
+  it("creates a $500K pledge, opens its challenge page, and lists it in MISSION at $500K", async () => {
     backend.seedProfile(ALICE, "alice_climbs");
     signIn(ALICE);
     const user = userEvent.setup();
@@ -131,12 +131,16 @@ describe("create pledge", () => {
     await act(async () => {
       await router.navigate({ to: "/" });
     });
-    await screen.findByTestId("challenge-marker-pledge-1");
-    const marker = screen.getByTestId("marker-glyph-pledge-1");
-    expect(Number.parseFloat(marker.style.top)).toBeCloseTo(
-      trackY(mcToProgress(500_000), window.innerHeight),
-      3,
-    );
+    // Challenges now live on the ERECTION tab, not on the default JBBJ tab.
+    expect(screen.queryByTestId("challenge-marker-pledge-1")).toBeNull();
+    act(() => useSpatialNavStore.getState().setSection("erection"));
+    try {
+      const marker = await screen.findByTestId("challenge-marker-pledge-1");
+      expect(marker).toHaveAccessibleName(/Half a Million/);
+      expect(marker).toHaveAccessibleName(/\$500K/);
+    } finally {
+      act(() => useSpatialNavStore.getState().setSection("jbbj"));
+    }
   });
 
   it("submits an Immediate pledge without a market-cap target", async () => {

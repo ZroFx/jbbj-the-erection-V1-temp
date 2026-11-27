@@ -1,6 +1,6 @@
 /**
  * Cover for the swimmer density/schooling retune: exact pinned config values
- * (far 177.5 / mid 80/27, tailFreq far 7.2-12 / mid 8-14, parallax 1 / 7, mid opacity 1 and
+ * (far 177.5 / mid 80/27, tailFreq far 7.2-12 / mid 8-14, parallax 0.2 / 0.45, mid opacity 1 and
  * sharp softness 0.05), the unchanged rng draw order of per-candidate fields,
  * and the SCHOOL_MAX_SHIFT bound on schooled homes.
  */
@@ -36,21 +36,22 @@ describe("pinned retune config", () => {
     expect([far.speedMin, far.speedMax]).toEqual([180, 420]);
     expect([far.pathRadiusMin, far.pathRadiusMax]).toEqual([1050, 2250]);
     expect([far.sizeMin, far.sizeMax]).toEqual([10, 22]);
-    expect(far.parallax).toBe(1);
+    expect(far.parallax).toBe(0.2);
     expect(far.softness).toBe(0.05);
     expect(far.opacity).toBe(0.9);
     expect(far.chunkSize).toBe(900);
   });
 
-  it("mid: opaque, sharp (softness 0.05), parallax gap widened to 7, population one third of 80/9 (80/27)", () => {
+  it("mid: opaque, sharp (softness 0.05), parallax 0.45 (behind the timeline), population one third of 80/9 (80/27)", () => {
     const mid = LAYER_CONFIGS.mid;
     expect(mid.targetCount).toBe(80 / 27);
     expect(mid.targetCount).toBeCloseTo(80 / 9 / 3, 12);
     expect(mid.targetCount).toBeLessThan(LAYER_CONFIGS.far.targetCount);
     expect(mid.opacity).toBe(1);
     expect(mid.softness).toBe(0.05);
-    expect(mid.parallax).toBe(7);
-    expect(mid.parallax - LAYER_CONFIGS.far.parallax).toBe(6);
+    expect(mid.parallax).toBe(0.45);
+    expect(LAYER_CONFIGS.far.parallax).toBeLessThan(mid.parallax);
+    expect(mid.parallax).toBeLessThan(1);
     expect([mid.sizeMin, mid.sizeMax]).toEqual([70, 140]);
     expect([mid.speedMin, mid.speedMax]).toEqual([360, 780]);
     expect([mid.pathRadiusMin, mid.pathRadiusMax]).toEqual([1800, 3300]);

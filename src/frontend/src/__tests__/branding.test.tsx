@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import {
   afterEach,
   beforeAll,
@@ -15,6 +15,7 @@ import { HeroBranding } from "../components/ascension/HeroBranding";
 import { ACTIVE_RENDERER } from "../components/renderers";
 import { ImageRenderer } from "../components/renderers/ImageRenderer";
 import { ASCENSION_CONFIG } from "../lib/ascension/config";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import {
   installDomShims,
@@ -22,7 +23,11 @@ import {
   renderWithRouter,
   resetInfra,
 } from "./mockInfra";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 vi.mock(
   "@caffeineai/core-infrastructure",
@@ -37,7 +42,10 @@ beforeEach(() => {
   resetAscensionStore();
   resetInfra();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 async function renderAscension() {
   renderWithRouter(AscensionPage);
@@ -63,9 +71,9 @@ describe("homepage branding (characterized baseline)", () => {
     expect(
       within(fg).queryByText("Everybody has a price. What's yours?"),
     ).toBeNull();
-    expect(within(fg).getByTestId("ascend-cue")).toHaveTextContent(
-      "Scroll up to ascend",
-    );
+    // JBBJ is just the animated logo: the scroll cue is gone.
+    expect(within(fg).queryByTestId("ascend-cue")).toBeNull();
+    expect(within(fg).getByTestId("living-logo")).toBeInTheDocument();
   });
 
   it("keeps an accessible page heading for the ascension experience", async () => {
@@ -78,12 +86,13 @@ describe("homepage branding (characterized baseline)", () => {
     ).toBeInTheDocument();
   });
 
-  it("fully shows branding at $0 and fades it out once the ascent is under way", () => {
+  it("fully shows branding at $0 and fades it out once the ascent is under way (non-JBBJ tabs)", () => {
     // The exact fade range is deliberately not asserted (it is being retuned).
+    // The JBBJ tab ignores the scroll fade, so check it on another tab.
+    act(() => useSpatialNavStore.getState().setSection("mission"));
     const { container, rerender } = render(<HeroBranding progress={0} />);
     const root = container.firstElementChild as HTMLElement;
     expect(Number(root.style.opacity)).toBe(1);
-    expect(Number(screen.getByTestId("ascend-cue").style.opacity)).toBe(1);
 
     rerender(<HeroBranding progress={0.5} />);
     expect(Number(root.style.opacity)).toBe(0);
@@ -124,7 +133,7 @@ describe("Layer 1 renderer seam (characterized baseline)", () => {
 });
 
 describe("primary navigation (characterized baseline)", () => {
-  it("keeps The Erection and Profile (no Bounty Board) and marks the current page", async () => {
+  it("offers MISSION, JBBJ and ERECTION in the nav, a profile icon outside it, and marks the current page", async () => {
     render(
       <QueryClientProvider client={makeQueryClient()}>
         <App />
@@ -132,14 +141,20 @@ describe("primary navigation (characterized baseline)", () => {
     );
     await screen.findByTestId("current-mc");
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    const home = within(nav).getByRole("link", { name: "THE ERECTION" });
-    const profile = within(nav).getByRole("link", { name: "PROFILE" });
+    const home = within(nav).getByRole("link", { name: "JBBJ" });
+    const mission = within(nav).getByRole("link", { name: "MISSION" });
+    const erection = within(nav).getByRole("link", { name: "ERECTION" });
     expect(home).toHaveAttribute("href", "/");
-    expect(profile).toHaveAttribute("href", "/profile");
+    expect(mission).toHaveAttribute("href", "/mission");
+    expect(erection).toHaveAttribute("href", "/erection");
+    expect(within(nav).getAllByRole("link")).toHaveLength(3);
     expect(
       within(nav).queryByRole("link", { name: "Bounty Board" }),
     ).toBeNull();
+    expect(within(nav).queryByRole("link", { name: "PROFILE" })).toBeNull();
+    expect(screen.getByTestId("nav-profile")).toBeInTheDocument();
     expect(home).toHaveAttribute("aria-current", "page");
-    expect(profile).not.toHaveAttribute("aria-current");
+    expect(mission).not.toHaveAttribute("aria-current");
+    expect(erection).not.toHaveAttribute("aria-current");
   });
 });

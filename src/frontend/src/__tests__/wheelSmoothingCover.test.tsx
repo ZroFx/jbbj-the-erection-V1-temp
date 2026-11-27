@@ -1,14 +1,17 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { snapCamera } from "../lib/ascension/cameraController";
 import { ASCENSION_CONFIG as C } from "../lib/ascension/config";
 import { deriveAscension } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
 import {
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   translateY,
 } from "./testUtils";
 
@@ -99,16 +102,22 @@ describe("wheel smoothing through the real timeline track", () => {
     installMatchMedia(false); // spring enabled
     installDomShims();
     resetAscensionStore();
+    resetSpatialNav();
     resetInfra();
     renderWithRouter(AscensionPage);
     await screen.findByTestId("layer-foreground");
-    track = screen.getByTestId("timeline-track");
+    // The timeline is mounted on the ERECTION tab only.
+    act(() => goToSection("erection"));
+    // Wheel reaches the MC scroll only once the camera has arrived upstairs.
+    act(() => snapCamera("upper"));
+    track = await screen.findByTestId("timeline-track");
     // Fake the clock only after the async render settled.
     useClock();
     resetAscensionStore();
   });
   afterEach(() => {
     cleanup();
+    resetSpatialNav();
     vi.useRealTimers();
   });
 

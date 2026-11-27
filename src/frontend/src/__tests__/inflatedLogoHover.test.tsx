@@ -13,6 +13,8 @@ import {
   resetVisualSettings,
   setVisualSetting,
 } from "../lib/debug/visualSettings";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
+import { resetSpatialNav } from "./testUtils";
 
 /**
  * Inflated logo hover: three hover zones, each crossfading only its own
@@ -30,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetSpatialNav();
   act(() => resetVisualSettings());
   localStorage.clear();
 });
@@ -180,13 +183,21 @@ describe("InflatedLogoHover", () => {
 });
 
 describe("hover inside the hero", () => {
-  it("is live at rest and inert once the hero has fully faded", () => {
+  it("stays live on the JBBJ tab whatever the camera progress", () => {
     const { rerender } = render(<HeroBranding progress={0} />);
     fireEvent.pointerEnter(zone("jbbj"));
     expect(layer("jbbj").style.opacity).toBe("1");
 
     rerender(<HeroBranding progress={0.05} />);
-    expect(layer("jbbj").style.opacity).toBe("0");
+    expect(layer("jbbj").style.opacity).toBe("1");
+    expect(zone("jbbj").className).not.toContain("pointer-events-none");
+  });
+
+  it("is inert once another tab is current", () => {
+    act(() => useSpatialNavStore.getState().setSection("mission"));
+    render(<HeroBranding progress={0} />);
     expect(zone("jbbj").className).toContain("pointer-events-none");
+    fireEvent.pointerEnter(zone("jbbj"));
+    expect(layer("jbbj").style.opacity).toBe("0");
   });
 });

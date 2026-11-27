@@ -17,7 +17,7 @@ import { previewMetrics } from "../lib/ascension/previewLayout";
 import { layoutTrackY, mcToProgress } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
 import { resetMarketStore } from "../lib/market/marketStore";
-import AscensionPage from "../pages/Ascension";
+import TimelineHarness from "./TimelineHarness";
 import { ALICE, type FakeBackend } from "./fakeBackend";
 import {
   installFakeClient,
@@ -57,10 +57,10 @@ afterEach(() => {
 const yFor = (mc: number) => layoutTrackY(mcToProgress(mc), window.innerHeight);
 
 async function renderTimeline() {
-  renderWithRouter(AscensionPage, {
+  renderWithRouter(TimelineHarness, {
     routes: [{ path: "/challenge/$id", component: () => <p>challenge</p> }],
   });
-  await screen.findByTestId("layer-foreground");
+  await screen.findByTestId("layer-timeline");
   // The timeline is hidden at progress 0 (hero view); reveal it so role-based
   // queries can see the markers.
   act(() => {
@@ -340,8 +340,8 @@ describe("timeline with backend pledges", () => {
     expect(
       screen.queryByRole("button", { name: /challenges near/i }),
     ).toBeNull();
-    const cards = ids.map((id) =>
-      screen.getByTestId(`challenge-marker-pledge-${id}`),
+    const cards = await Promise.all(
+      ids.map((id) => screen.findByTestId(`challenge-marker-pledge-${id}`)),
     );
     for (const title of ["Near One", "Near Two", "Near Three"]) {
       expect(screen.getByText(title)).toBeInTheDocument();
@@ -387,7 +387,9 @@ describe("timeline with backend pledges", () => {
     ];
     await renderTimeline();
 
-    await user.click(screen.getByTestId(`challenge-marker-pledge-${ids[1]}`));
+    await user.click(
+      await screen.findByTestId(`challenge-marker-pledge-${ids[1]}`),
+    );
     const panel = await screen.findByTestId("challenge-details-panel");
     expect(panel).toHaveTextContent("Near Two");
     expect(
@@ -409,7 +411,7 @@ describe("timeline with backend pledges", () => {
     signIn(ALICE);
     await renderTimeline();
 
-    await user.click(screen.getByTestId(`challenge-marker-pledge-${a}`));
+    await user.click(await screen.findByTestId(`challenge-marker-pledge-${a}`));
     const panel = await screen.findByTestId("challenge-details-panel");
     const discussion = within(panel).getByRole("region", {
       name: "Challenge discussion",

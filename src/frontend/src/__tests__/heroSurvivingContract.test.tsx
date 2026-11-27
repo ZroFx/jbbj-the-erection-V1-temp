@@ -18,11 +18,15 @@
  *   - the title still lives inside the hero group.
  */
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HeroBranding } from "../components/ascension/HeroBranding";
+import { JbbjInfoSection } from "../components/jbbj/JbbjInfoSection";
 import { heroScale } from "../lib/ascension/scale";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
+import { resetSpatialNav } from "./testUtils";
 
+beforeEach(() => resetSpatialNav());
 afterEach(() => cleanup());
 
 /** Parses the scale factor from the actual PNG logo image's inline transform. */
@@ -49,11 +53,12 @@ describe("hero surviving contract (characterized baseline)", () => {
     expect(screen.queryByText("HOW HARD R U?")).toBeNull();
   });
 
-  it("keeps the scroll cue copy", () => {
+  it("has no scroll cue or RACE NOW entry on the JBBJ hero (it is just the animated logo)", () => {
     render(<HeroBranding progress={0} />);
-    expect(screen.getByTestId("ascend-cue")).toHaveTextContent(
-      "Scroll up to ascend",
-    );
+    expect(screen.queryByTestId("ascend-cue")).toBeNull();
+    expect(screen.queryByTestId("race-entry")).toBeNull();
+    expect(screen.queryByText("Scroll up to ascend")).toBeNull();
+    expect(screen.getByTestId("living-logo")).toBeInTheDocument();
   });
 
   it("keeps the title inside the hero group", () => {
@@ -62,7 +67,19 @@ describe("hero surviving contract (characterized baseline)", () => {
     expect(group).toContainElement(screen.getByTestId("hero-title"));
   });
 
-  it("fades the hero over the first 5% of progress on an element other than the logo", () => {
+  it("keeps the logo visible on the JBBJ tab regardless of camera progress", () => {
+    const { container, rerender } = render(<HeroBranding progress={0} />);
+    const root = container.firstElementChild as HTMLElement;
+    for (const p of [0, 0.025, 0.05]) {
+      rerender(<HeroBranding progress={p} />);
+      expect(Number(root.style.opacity)).toBe(1);
+    }
+  });
+
+  it("fades the hero over the first 5% of progress on other tabs, on an element other than the logo", () => {
+    act(() => {
+      useSpatialNavStore.getState().setSection("mission");
+    });
     const { container, rerender } = render(<HeroBranding progress={0} />);
     const root = container.firstElementChild as HTMLElement;
     const logo = screen.getByTestId("hero-logo");
@@ -97,5 +114,30 @@ describe("hero surviving contract (characterized baseline)", () => {
 
     rerender(<HeroBranding progress={0} />);
     expect(logoScale()).toBe(1);
+  });
+});
+
+describe("JBBJ title links and information section", () => {
+  it("offers MISSION and ERECTION links under the logo that switch section", () => {
+    render(<HeroBranding progress={0} />);
+    const mission = screen.getByRole("button", { name: "MISSION" });
+    const erection = screen.getByRole("button", { name: "ERECTION" });
+    expect(mission).toBeInTheDocument();
+    act(() => {
+      erection.click();
+    });
+    expect(useSpatialNavStore.getState().section).toBe("erection");
+  });
+
+  it("renders the information section with descriptive cards and no trading controls", () => {
+    render(<JbbjInfoSection />);
+    expect(screen.getByTestId("jbbj-info-section")).toBeInTheDocument();
+    for (const id of ["about", "token_data", "icpswap"]) {
+      expect(
+        document.querySelector(`[data-ocid="jbbj.info.${id}.card"]`),
+      ).not.toBeNull();
+    }
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 });

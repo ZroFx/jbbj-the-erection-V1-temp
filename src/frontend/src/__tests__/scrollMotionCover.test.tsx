@@ -11,7 +11,17 @@ import {
   trackLength,
 } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  enterErectionNav,
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
+
+// The spring scroll drives the timeline on ERECTION; on JBBJ the same input
+// glides the shared camera between the title and the information section.
+beforeEach(() => enterErectionNav());
+afterEach(() => resetSpatialNav());
 
 /**
  * Cover for the single-spring wheel controller, the per-frame snapshot
@@ -179,7 +189,7 @@ describe("store snapshot", () => {
     expect(get().blur).toBe(0);
   });
 
-  it("advance() publishes progress, target, velocity and blur in ONE store write", () => {
+  it("advance() publishes progress, target and velocity in ONE store write, with blur always 0", () => {
     const seen: Sample[] = [];
     const unsubscribe = useAscensionStore.subscribe((s) => {
       seen.push({
@@ -192,7 +202,7 @@ describe("store snapshot", () => {
     get().advance(0.3, 0.5, -0.2, 0.7);
     unsubscribe();
     expect(seen).toEqual([
-      { progress: 0.3, target: 0.5, velocity: -0.2, blur: 0.7 },
+      { progress: 0.3, target: 0.5, velocity: -0.2, blur: 0 },
     ]);
   });
 
@@ -509,41 +519,26 @@ describe("scroll blur and velocity over time", () => {
     expect(clock.pending()).toBe(0);
   });
 
-  it("rises smoothly with speed, stays within 0..1, and fades to exactly 0 when scrolling stops", () => {
+  it("publishes a rising then settling velocity but never any blur while scrolling", () => {
     const burst = clock.stream(8, -220, 1);
     const tail = clock.runUntilIdle();
-    const blurs = [...burst, ...tail].map((s) => s.blur);
+    const trace = [...burst, ...tail];
 
-    expect(Math.max(...blurs)).toBeGreaterThan(0.3);
-    for (const b of blurs) {
-      expect(b).toBeGreaterThanOrEqual(0);
-      expect(b).toBeLessThanOrEqual(1);
-    }
-    // Smooth: eased in and out, no frame-to-frame jump.
-    let prev = 0;
-    for (const b of blurs) {
-      expect(Math.abs(b - prev)).toBeLessThan(0.3);
-      prev = b;
-    }
-    // Rising while accelerating.
-    const peak = blurs.indexOf(Math.max(...blurs));
-    expect(peak).toBeGreaterThan(1);
-    expect(blurs[1]).toBeGreaterThan(blurs[0]);
-    // Fades out and lands on exactly zero with the loop asleep.
-    expect(blurs[blurs.length - 1]).toBe(0);
+    expect(Math.max(...trace.map((s) => s.velocity))).toBeGreaterThan(0);
+    for (const s of trace) expect(s.blur).toBe(0);
+    // Lands with the loop asleep.
     expect(get().blur).toBe(0);
     expect(get().velocity).toBe(0);
     expect(get().progress).toBe(get().target);
     expect(clock.pending()).toBe(0);
   });
 
-  it("is capped: a full-track sprint never reports more than 1 and reaches most of it", () => {
+  it("publishes no blur even on a full-track sprint", () => {
     act(() => get().setTarget(1));
     const trace = clock.runUntilIdle();
-    const blurs = trace.map((s) => s.blur);
-    expect(Math.max(...blurs)).toBeLessThanOrEqual(1);
-    expect(Math.max(...blurs)).toBeGreaterThan(0.9);
-    expect(blurs[blurs.length - 1]).toBe(0);
+    expect(trace.length).toBeGreaterThan(5);
+    expect(Math.max(...trace.map((s) => s.velocity))).toBeGreaterThan(0);
+    for (const s of trace) expect(s.blur).toBe(0);
   });
 
   it("stays at exactly 0 for movement below the dead zone", () => {
@@ -610,12 +605,12 @@ describe("reduced motion is ignored by the scroll feel (product decision)", () =
     expect(get().progress).toBe(get().target);
   });
 
-  it("still publishes velocity and blur while moving, and settles them to 0", () => {
+  it("still publishes velocity while moving, never blur, and settles to 0", () => {
     act(() => get().setTarget(0.3));
     const trace = clock.runUntilIdle();
     expect(trace.length).toBeGreaterThan(10);
     expect(Math.max(...trace.map((s) => s.velocity))).toBeGreaterThan(0);
-    expect(Math.max(...trace.map((s) => s.blur))).toBeGreaterThan(0.5);
+    for (const s of trace) expect(s.blur).toBe(0);
     expect(get().progress).toBe(0.3);
     expect(get().velocity).toBe(0);
     expect(get().blur).toBe(0);

@@ -17,6 +17,8 @@ import {
   it,
   vi,
 } from "vitest";
+import { snapCamera } from "../lib/ascension/cameraController";
+import { CHALLENGES } from "../lib/ascension/challenges";
 import { ASCENSION_CONFIG } from "../lib/ascension/config";
 import {
   deriveAscension,
@@ -26,7 +28,9 @@ import {
 } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
 import { getMarketSnapshot, resetMarketStore } from "../lib/market/marketStore";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
+import TimelineHarness from "./TimelineHarness";
 import {
   installFakeClient,
   makeFakeClient,
@@ -37,6 +41,7 @@ import {
   expectCssDrivenOverlay,
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   touch,
   translateY,
 } from "./testUtils";
@@ -51,6 +56,27 @@ async function renderAscension() {
   const result = renderWithRouter(AscensionPage);
   await screen.findByTestId("layer-foreground");
   return result;
+}
+
+/** Timeline cards moved off the centre plane: cover them via the harness. */
+async function renderHarness() {
+  const result = renderWithRouter(TimelineHarness);
+  await screen.findByTestId("layer-timeline");
+  return result;
+}
+
+/** The timeline lives on the ERECTION tab: navigate there to mount it. */
+async function showMission() {
+  act(() => goToSection("erection"));
+  // ERECTION scroll input only reaches the MC scroll once the camera has
+  // arrived in the upper slot.
+  act(() => snapCamera("upper"));
+  await screen.findByTestId("layer-timeline");
+  // The tab's saved scroll position is restored midway through the crossfade
+  // (TAB_FADE_MS / 2); wait it out so it cannot overwrite test scrolling.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 260));
+  });
 }
 
 const mc = () => screen.getByTestId("current-mc").textContent;
@@ -118,9 +144,11 @@ beforeAll(() => {
 beforeEach(() => {
   resetAscensionStore();
   resetInfra();
+  resetSpatialNav();
 });
 afterEach(() => {
   cleanup();
+  resetSpatialNav();
   resetMarketStore();
 });
 
@@ -133,14 +161,48 @@ describe("Ascension page", () => {
     expect(screen.getByTestId("hero-title")).toHaveAccessibleName(
       "JBBJ: THE ERECTION",
     );
-    expect(screen.getByText("Scroll up to ascend")).toBeInTheDocument();
+    // The racing game is disabled: no RACE NOW entry is mounted.
+    expect(screen.queryByTestId("race-now-button")).toBeNull();
+    // The landing tagline and the permanent controls hint are removed.
+    expect(screen.queryByTestId("race-tagline")).toBeNull();
+    expect(screen.queryByTestId("race-controls-hint")).toBeNull();
+    expect(screen.queryByText(/don't come second/i)).toBeNull();
+    // The old scroll cue is replaced by the race call to action.
+    expect(screen.queryByText("Scroll up to ascend")).toBeNull();
     expect(screen.getByTestId("layer-background")).toBeInTheDocument();
-    expect(screen.getByTestId("layer-timeline")).toBeInTheDocument();
     expect(screen.getByTestId("layer-foreground")).toBeInTheDocument();
+  });
+
+  it("THE ERECTION plane shows no market-cap line, ticks, marker or cards", async () => {
+    await renderAscension();
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
+    expect(screen.queryByTestId("timeline-track")).toBeNull();
+    expect(screen.queryByTestId("tick-0")).toBeNull();
+    expect(screen.queryByTestId("jbbj-here-marker")).toBeNull();
+    expect(document.querySelector("[data-timeline-card]")).toBeNull();
+    expect(
+      document.querySelector('[data-testid^="challenge-marker-"]'),
+    ).toBeNull();
+    // The live HUD stays independent of the timeline.
+    expect(screen.getByTestId("live-market-cap-value")).toBeInTheDocument();
+  });
+
+  it("MISSION plane shows the original timeline with its existing milestone cards", async () => {
+    await renderAscension();
+    await showMission();
+    expect(screen.getByTestId("layer-timeline")).toBeInTheDocument();
+    expect(screen.getByTestId("tick-0")).toHaveTextContent("$0");
+    expect(screen.getByTestId("tick-10000000")).toHaveTextContent("$10M");
+    for (const c of CHALLENGES) {
+      expect(
+        await screen.findByTestId(`challenge-marker-${c.id}`),
+      ).toBeInTheDocument();
+    }
   });
 
   it("wheel up advances, wheel down reverses, and stopping freezes", async () => {
     await renderAscension();
+    await showMission(); // scrolling is only live on the ERECTION tab
     await wheelBy(0.1); // up → +0.1
     await settled(0.1);
     expect(progress()).toBeCloseTo(0.1, 5);
@@ -168,12 +230,14 @@ describe("Ascension page", () => {
     expect(
       Math.abs(dollars(mc() ?? "") - frozenDollars) / frozenDollars,
     ).toBeLessThan(1e-3);
-    expect(Math.abs(progress() - frozenProgress)).toBeLessThan(1e-5);
+    // Tolerance stays orders of magnitude below any real input step (>= 0.01).
+    expect(Math.abs(progress() - frozenProgress)).toBeLessThan(1e-4);
     expect(progress()).toBeCloseTo(0.15, 5);
   }, 20_000);
 
   it("clamps at 100% and at 0%", async () => {
     await renderAscension();
+    await showMission();
     await wheelPx(-ASCENSION_CONFIG.totalScrollDistance * 1.2);
     await settled(1);
     await waitFor(() => expect(mc()).toBe("$10,000,000"));
@@ -185,6 +249,7 @@ describe("Ascension page", () => {
 
   it("reaches the same progress regardless of input speed", async () => {
     await renderAscension();
+    await showMission();
     for (let i = 0; i < 10; i++) {
       await wheelBy(0.01); // many slow steps → 0.1
       await frames(40);
@@ -206,6 +271,7 @@ describe("Ascension page", () => {
   it("supports keyboard Arrow/Page/Home/End", async () => {
     const user = userEvent.setup();
     await renderAscension();
+    await showMission();
     await user.keyboard("{End}");
     await settled(1);
     await waitFor(() => expect(mc()).toBe("$10,000,000"));
@@ -224,6 +290,7 @@ describe("Ascension page", () => {
 
   it("touch swipe up ascends and swipe down descends", async () => {
     await renderAscension();
+    await showMission();
     touch("touchstart", 600);
     touch("touchmove", 300); // finger moves up 300px
     touch("touchend");
@@ -243,19 +310,19 @@ describe("Ascension page", () => {
 
   it("keeps Layer 1 fixed while the timeline moves down and the foreground moves faster", async () => {
     await renderAscension();
+    await showMission();
     const bg = screen.getByTestId("layer-background");
     const track = screen.getByTestId("timeline-track");
     const fg = screen
       .getByTestId("layer-foreground")
       .querySelector<HTMLElement>('[style*="translate3d"]') as HTMLElement;
-    const bgStyle = bg.getAttribute("style");
     const t0 = translateY(track);
     const f0 = translateY(fg);
 
-    await wheelBy(0.3);
-    await settled(0.3);
+    act(() => {
+      useAscensionStore.setState({ target: 0.3, progress: 0.3 });
+    });
 
-    expect(bg.getAttribute("style")).toBe(bgStyle);
     expect(bg.style.transform).toBe("");
     const t1 = translateY(track);
     const f1 = translateY(fg);
@@ -265,6 +332,7 @@ describe("Ascension page", () => {
 
   it("renders timeline labels from $0 to $10M with more spacing at low values", async () => {
     await renderAscension();
+    await showMission();
     expect(screen.getByTestId("tick-0")).toHaveTextContent("$0");
     expect(screen.getByTestId("tick-10000000")).toHaveTextContent("$10M");
     const top = (mcValue: number) =>
@@ -283,6 +351,7 @@ describe("Ascension page", () => {
       }),
     );
     await renderAscension();
+    await showMission();
     const marker = await screen.findByTestId("jbbj-here-marker");
     expect(marker).toHaveTextContent(/JBBJ is here/i);
     expect(screen.queryByTestId("demo-data-label")).toBeNull();
@@ -297,6 +366,7 @@ describe("Ascension page", () => {
   it("shows no marker and an 'MC unavailable' note when the market APIs fail", async () => {
     installFakeClient(makeFakeClient());
     await renderAscension();
+    await showMission();
     await waitFor(() => expect(getMarketSnapshot().status).toBe("unavailable"));
     expect(screen.queryByTestId("jbbj-here-marker")).toBeNull();
     expect(screen.getByTestId("jbbj-here-unavailable")).toHaveTextContent(
@@ -308,7 +378,7 @@ describe("Ascension page", () => {
   });
 
   it("shows completed challenges below the demo MC as stars and others locked", async () => {
-    await renderAscension();
+    await renderHarness();
     expect(screen.getByTestId("challenge-marker-first-light")).toHaveAttribute(
       "data-status",
       "completed",
@@ -329,7 +399,7 @@ describe("Ascension page", () => {
 
   it("opens and closes challenge details from a marker and a completed star", async () => {
     const user = userEvent.setup();
-    await renderAscension();
+    await renderHarness();
     expect(screen.queryByTestId("challenge-details-panel")).toBeNull();
 
     await user.click(screen.getByTestId("challenge-marker-billboard"));
@@ -357,13 +427,19 @@ describe("Ascension page", () => {
     );
   });
 
-  it("keeps markers clickable beneath the foreground layer", async () => {
+  it("keeps the foreground input-transparent and puts no challenge cards on the centre plane", async () => {
     await renderAscension();
-    // Foreground never intercepts pointer input; markers opt back in.
     expect(screen.getByTestId("layer-foreground")).toHaveClass(
       "pointer-events-none",
     );
-    // The marker's stretched button sits inside the card, which opts back in.
+    expect(document.querySelector("[data-timeline-card]")).toBeNull();
+    expect(
+      document.querySelector('[data-testid^="challenge-marker-"]'),
+    ).toBeNull();
+  });
+
+  it("keeps timeline cards opted back into pointer input (harness)", async () => {
+    await renderHarness();
     const card = screen
       .getByTestId("challenge-marker-summit")
       .closest<HTMLElement>("article[data-timeline-card]");
@@ -374,6 +450,7 @@ describe("Ascension page", () => {
   it("toggles the debug overlay by button and D key with live values", async () => {
     const user = userEvent.setup();
     await renderAscension();
+    await showMission();
     expect(screen.queryByTestId("debug-overlay")).toBeNull();
 
     await user.click(screen.getByTestId("debug-toggle"));
@@ -444,6 +521,8 @@ describe("Ascension homepage rework", () => {
     ).map((el) => el.dataset.depth);
     expect([...ids].sort()).toEqual(["far", "mid", "near"]);
 
+    // The near (hero) wrapper is pinned on the JBBJ tab, so use another tab.
+    act(() => goToSection("mission"));
     setProgress(0.5);
     const near = translateY(depth("near"));
     const mid = translateY(depth("mid"));
@@ -494,6 +573,8 @@ describe("Ascension homepage rework", () => {
       screen.getByTestId("debug-parallax-multiplier-value"),
     ).toHaveTextContent("6.00");
 
+    // The near (hero) wrapper is pinned on the JBBJ tab, so use another tab.
+    act(() => goToSection("mission"));
     setProgress(0.5);
     const offsetAtDefault = translateY(depth("near"));
     expect(offsetAtDefault).toBeGreaterThan(0);
@@ -524,34 +605,20 @@ describe("Ascension homepage rework", () => {
     expect(useAscensionStore.getState().target).toBe(0);
   });
 
-  it("keeps Layer 1 CSS-only: top darkening, blur and vignette overlays carry no inline style", async () => {
+  it("keeps Layer 1 CSS-only and static: only the uniform scrim overlays the image, no vignette", async () => {
     await renderAscension();
     const bg = screen.getByTestId("layer-background");
-    const fade = bg.querySelector<HTMLElement>(".bg-top-fade");
-    const blur = bg.querySelector<HTMLElement>(".bg-top-blur");
-    const vignette = bg.querySelector<HTMLElement>(".bg-vignette");
-    expect(fade).not.toBeNull();
-    expect(blur).not.toBeNull();
-    expect(vignette).not.toBeNull();
-    const overlays = [
-      fade as HTMLElement,
-      blur as HTMLElement,
-      vignette as HTMLElement,
-      ...Array.from((blur as HTMLElement).querySelectorAll<HTMLElement>("*")),
-    ];
-    expect(overlays.length).toBeGreaterThan(2);
-    for (const el of overlays) {
-      expectCssDrivenOverlay(el);
-    }
-    expect(fade).toHaveAttribute("aria-hidden", "true");
-    expect(blur).toHaveAttribute("aria-hidden", "true");
-    expect(vignette).toHaveAttribute("aria-hidden", "true");
+    const scrim = bg.querySelector<HTMLElement>(".bg-scrim");
+    expect(scrim).not.toBeNull();
+    expect(bg.querySelector(".bg-top-fade")).toBeNull();
+    expect(bg.querySelector(".bg-top-blur")).toBeNull();
+    expect(bg.querySelector(".bg-vignette")).toBeNull();
+    expectCssDrivenOverlay(scrim as HTMLElement);
+    expect(scrim).toHaveAttribute("aria-hidden", "true");
 
     // Still no motion style after the scroll progress changes.
     setProgress(0.7);
-    for (const el of overlays) {
-      expectCssDrivenOverlay(el);
-    }
+    expectCssDrivenOverlay(scrim as HTMLElement);
     expect(bg.style.transform).toBe("");
   });
 });

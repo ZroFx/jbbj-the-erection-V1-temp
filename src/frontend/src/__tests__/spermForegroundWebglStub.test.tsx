@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   FarSwimmerLayer,
   ForegroundLayer,
+  MidSwimmerLayer,
 } from "../components/ascension/ForegroundLayer";
 import { installMatchMedia } from "./testUtils";
 
@@ -46,14 +47,20 @@ afterEach(() => {
 });
 
 function renderForeground() {
-  return render(<ForegroundLayer viewportHeight={800} />);
+  return render(
+    <>
+      <MidSwimmerLayer viewportHeight={800} />
+      <ForegroundLayer viewportHeight={800} />
+    </>,
+  );
 }
 
-/** The page mounts the far swimmer layer as a sibling before the foreground. */
+/** The page mounts the far and mid swimmer layers as siblings before the foreground. */
 function renderBoth() {
   return render(
     <>
       <FarSwimmerLayer viewportHeight={800} />
+      <MidSwimmerLayer viewportHeight={800} />
       <ForegroundLayer viewportHeight={800} />
     </>,
   );
@@ -86,18 +93,17 @@ describe("ForegroundLayer with WebGL available (stubbed field)", () => {
     expect(fg).toHaveClass("pointer-events-none");
   });
 
-  it("mounts a mid-only field in its own inert body-level layer above the hero and the chat drawer", async () => {
+  it("mounts a mid-only field in its own inert layer at z-15, above the timeline and below the hero", async () => {
     renderForeground();
     const mid = screen.getByTestId("sperm-field-mid");
     const midLayer = screen.getByTestId("layer-foreground-mid");
     expect(mid).toHaveAttribute("data-sperm-layers", "mid");
     expect(midLayer).toHaveAttribute("aria-hidden", "true");
-    expect(midLayer).toHaveClass("pointer-events-none", "z-[39]");
+    expect(midLayer).toHaveClass("pointer-events-none", "z-[15]");
     expect(mid).toHaveClass("pointer-events-none");
     const canvas = await screen.findByTestId("stub-canvas-mid");
     expect(mid).toContainElement(canvas);
     expect(canvas).toHaveAttribute("data-vh", "800");
-    expect(midLayer.parentElement).toBe(document.body);
     expect(midLayer).toContainElement(mid);
     expect(screen.getByTestId("layer-foreground")).not.toContainElement(mid);
   });
@@ -124,7 +130,7 @@ describe("ForegroundLayer with WebGL available (stubbed field)", () => {
     expect(document.body.innerHTML).not.toMatch(/data-layers="[^"]*near/);
   });
 
-  it("keeps the far layer behind the timeline and hero, and the mid canvas above the hero and the drawer", async () => {
+  it("keeps the far and mid layers behind the timeline and hero", async () => {
     renderBoth();
     await screen.findByTestId("stub-canvas-far");
     const farLayer = screen.getByTestId("layer-foreground-far");
@@ -142,8 +148,11 @@ describe("ForegroundLayer with WebGL available (stubbed field)", () => {
     // Far layer z-5 sits below the timeline (z-10) and the foreground (z-20).
     expect(farLayer.className).toContain("z-[5]");
     expect(fg).toHaveClass("z-20");
-    // The mid layer (z-39) is above the foreground (z-20) and the chat drawer (z-38).
-    expect(midLayer).toHaveClass("z-[39]");
+    // Near swimmer layer z-15 sits above the timeline (z-10), below the foreground (z-20).
+    expect(midLayer).toHaveClass("z-[15]");
+    expect(farLayer.compareDocumentPosition(midLayer) & FOLLOWING).toBe(
+      FOLLOWING,
+    );
     expect(screen.getByTestId("layer-foreground")).toHaveClass("z-20");
   });
 

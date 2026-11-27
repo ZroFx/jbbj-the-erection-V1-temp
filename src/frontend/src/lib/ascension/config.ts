@@ -99,13 +99,70 @@ export const ASCENSION_CONFIG = {
   /** Runtime-adjustable range for the parallax multiplier. */
   parallaxMultiplierMin: 1 as number,
   parallaxMultiplierMax: 8 as number,
-  /** Relative depth speeds applied on top of the multiplier (near/mid/far). */
-  parallaxDepthSpeeds: [0.6, 1, 1.5] as readonly number[],
+  /**
+   * Relative depth speeds applied on top of the multiplier, indexed
+   * [far, mid, near] (see ForegroundLayer DEPTHS). The timeline rail is the
+   * 1x reference, so the ordering is far < mid < timeline(1) < near: the
+   * timeline and the player depth plane sit at an intermediate speed between
+   * the FAR and NEAR swimmer depths.
+   */
+  parallaxDepthSpeeds: [0.5, 0.85, 1.5] as readonly number[],
 
   /** Demo current market cap for the "JBBJ IS HERE" marker. DEMO DATA. */
   demoCurrentMc: 420_000,
   /** Demo historical all-time-high market cap for the rail segments. DEMO DATA. */
   demoAthMc: 1_200_000,
+} as const;
+
+/**
+ * Vertical camera controller tuning (see cameraController.ts). Distances are in
+ * screens (1 = one viewport height), times in seconds.
+ */
+export const CAMERA_CONFIG = {
+  /** Critically damped spring time constant: ~1s for a one-screen glide. */
+  smoothTime: 0.5,
+  /** Same spring under prefers-reduced-motion (near-instant, still no snap). */
+  reducedSmoothTime: 0.12,
+  /** Enforced maximum camera velocity (screens/s): long trips stay fast but natural. */
+  maxSpeed: 3.4,
+  /** Longest frame step accepted; a stalled frame slows the motion instead of leaping. */
+  maxDt: 1 / 30,
+  /** Settle thresholds: distance (screens) and speed (screens/s). */
+  restDistance: 0.0006,
+  restSpeed: 0.003,
+  /** The camera counts as having arrived at an anchor within this distance (screens). */
+  arrivedTolerance: 0.015,
+  /** Smallest wheel delta (px) and touch swipe (px) that triggers an automatic glide. */
+  wheelThresholdPx: 2,
+  touchThresholdPx: 28,
+} as const;
+
+/**
+ * Camera parallax factors, back to front. A layer is displaced by
+ * (anchor - cameraY) * viewportHeight * factor, so a larger factor moves
+ * faster in response to the camera. The content plane is world-locked (1);
+ * the static background and the fixed HUD never move. The FAR and NEAR
+ * magnitudes mirror the swimmer scroll parallax in lib/sperm/config.ts
+ * (far 0.2 < timeline rail 1x < NEAR/MID 1.6), so the camera axis and the
+ * scroll axis share one depth order: far < plane < near.
+ */
+export const CAMERA_PARALLAX = {
+  background: 0,
+  /** FAR small swimmers: slowest. */
+  far: 0.35,
+  /** Content plane: ERECTION timeline, MISSION race plane. */
+  plane: 1,
+  /** JBBJ hero title and information section share the world-locked plane. */
+  center: 1,
+  /** NEAR large swimmers (the MID swimmer layer): fastest, drawn in front of the plane. */
+  near: 1.6,
+  hud: 0,
+} as const;
+
+/** Camera parallax factor per swimmer layer name. */
+export const SWIMMER_CAMERA_PARALLAX = {
+  far: CAMERA_PARALLAX.far,
+  mid: CAMERA_PARALLAX.near,
 } as const;
 
 /** Market-cap rail segment colours: $0→current, current→ATH, ATH→$10M. */

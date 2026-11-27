@@ -67,10 +67,10 @@ function newBuffers(): PackedBuffers {
 }
 
 describe("unchanged layer geometry and parallax config", () => {
-  it("keeps the far parallax factor at 1 with mid faster (mid factor is retuned on purpose)", () => {
+  it("orders parallax far < mid < timeline rail (1x); factors are retuned on purpose", () => {
     expect(LAYER_NAMES).toEqual(["far", "mid"]);
-    expect(LAYER_CONFIGS.far.parallax).toBe(1);
-    expect(LAYER_CONFIGS.mid.parallax).toBeGreaterThan(1);
+    expect(LAYER_CONFIGS.far.parallax).toBeLessThan(LAYER_CONFIGS.mid.parallax);
+    expect(LAYER_CONFIGS.mid.parallax).toBeLessThan(1);
   });
 
   it("keeps swimmer size ranges and chunk sizes per layer", () => {

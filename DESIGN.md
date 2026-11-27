@@ -58,3 +58,21 @@ Extreme vertical air; sub-page pt-32; sections gap-16; panel p-6 md:p-8; divider
 
 ## Signature Detail
 A single 1px white ruler of light through translucent fog.
+
+## Racing mode (additive; Fleshy Bubblegum, Poppins UI, Baloo 2 numerals/headings)
+Tokens `--race-*` (raw OKLCH triples, canvas-readable) and classes `.race-*` in index.css. Tagline: "Race to the top. Don't come second."
+| Element | Class | Treatment |
+| --- | --- | --- |
+| Player | `.race-player` (+`-boost`, `-trail`) | hot pink #F72578 pulsing ring + halo, cream hairline; ambient swimmers get `.race-ambient` (50% opacity) |
+| WBC obstacle | `.race-obstacle-wbc` | opaque cream spiky star, burgundy nucleus, slow spin; hard edge = hazard |
+| Jelly obstacle | `.race-obstacle-jelly` + `.race-jelly-bubble` | translucent flesh-pink glossy bubbles, drifting; soft edge |
+| Bone barrier | `.race-obstacle-bone` | bone-white striped bar, knuckle ends, burgundy outline; size via `--race-bar-w/-h` |
+| Track | `.race-track`, `.race-tick(-major)`, `.race-tick-label` | soft-pink edge rails, hairline ticks every 48px, 2px major ticks + Poppins labels |
+| Finish | `.race-finish-line`, `.race-finish-glow` | cream/ink checker band, hot pink rails and glow |
+| HUD | `.race-hud` > `.race-hud-stat/-label/-value`, `.race-progress(-fill)`, `.race-boost(-fill/-ready/-active)` | one dark glass pill: time, progress bar, boost bar (gold only for boost) |
+| Countdown | `.race-countdown-numeral` (+`-go`) | Baloo 2 ExtraBold, cream, burgundy stroke, pink drop shadow; 1s pop per numeral |
+| Collision | `.race-hit-flash`, `.race-hit-wobble`, `.race-hit-blink` | brief coral inner vignette, 0.5s racer wobble, 0.9s blink |
+| Finish panel | `.race-finish-panel`, `-title`, `-time`, `-stat`, `-best` | plum glass card, pink top glow, Baloo 2 time, gold PB chip |
+| RACE NOW | `.race-btn` (+`-ghost` for retry/back) | hot pink pill, Poppins 700 uppercase, burgundy underside, breathing glow, hover 1.06 |
+- Readability: obstacles are brighter/more opaque than ambient layer; only the player carries a hot pink halo; gold reserved for boost and personal best
+- Reduced motion removes spin, drift, pulse and wobble; flash and state changes stay visible

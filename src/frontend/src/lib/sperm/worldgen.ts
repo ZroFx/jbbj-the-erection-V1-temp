@@ -81,6 +81,19 @@ export const SWIM_CONSTANTS = {
 const K = SWIM_CONSTANTS;
 
 /**
+ * Turn follow-through (shared by the ambient swimmers and the racer). The tail
+ * trails the head on the outside of a turn: a lateral offset that grows with the
+ * tail envelope power and a soft-saturated turn rate, never exceeding
+ * `maxFraction` of the swimmer length.
+ */
+export const TURN_LAG = {
+  /** Max lateral offset at the tail tip, fraction of size. */
+  maxFraction: 0.08,
+  /** Turn rate (rad/s) at which the offset reaches about half of its maximum. */
+  refRate: 0.6,
+} as const;
+
+/**
  * GLSL port of swimPose/tailLateral. Prepend to a vertex shader; feed vec4 A..C,E
  * from the instance attributes (see config.ts) and the swimTime / tailTime
  * uniforms. pose = (worldOffsetX, worldOffsetY, heading) relative to home.
@@ -89,6 +102,12 @@ export const SWIM_GLSL = /* glsl */ `
 const float TAIL_ENV_POWER = ${K.TAIL_ENV_POWER.toFixed(1)};
 const float TAIL_PHASE_MUL = ${K.TAIL_PHASE_MUL.toFixed(1)};
 const float TAU = 6.28318530718;
+const float TURN_LAG_MAX = ${TURN_LAG.maxFraction.toFixed(4)};
+const float TURN_LAG_REF = ${TURN_LAG.refRate.toFixed(4)};
+
+// Turn rate (rad per swim second) of the path heading, written by swimPose from
+// the sin/cos it already computes (no extra trig), read by the vertex shader.
+float gPathTurn = 0.0;
 
 // A = (homeX, homeY, size, heading); B = (speed, phase, phase2, curveRate);
 // C = (amp1, tailFreq, tailAmp, tailWaves); E = (amp2, ratio1, ratio2, reach).
@@ -110,7 +129,13 @@ vec3 swimPose(vec4 A, vec4 B, vec4 C, vec4 E, float t) {
     s0 / w0 + a1 * s1 / w1 + a2 * s2 / w2,
     -(c0 / w0 + a1 * c1 / w1 + a2 * c2 / w2)
   );
-  float heading = atan(s0 + a1 * s1 + a2 * s2, c0 + a1 * c1 + a2 * c2);
+  float vx = c0 + a1 * c1 + a2 * c2;
+  float vy = s0 + a1 * s1 + a2 * s2;
+  float heading = atan(vy, vx);
+  // d(heading)/dt = (vx * ay - vy * ax) / |v|^2 for the unit-speed path velocity.
+  float ax = -(w0 * s0 + a1 * w1 * s1 + a2 * w2 * s2);
+  float ay = w0 * c0 + a1 * w1 * c1 + a2 * w2 * c2;
+  gPathTurn = (vx * ay - vy * ax) / max(vx * vx + vy * vy, 0.05);
   return vec3(off, heading);
 }
 
@@ -118,6 +143,16 @@ vec3 swimPose(vec4 A, vec4 B, vec4 C, vec4 E, float t) {
 float tailLateral(float s, float tailTime, vec4 A, vec4 B, vec4 C) {
   return A.z * C.z * pow(s, TAIL_ENV_POWER)
     * sin(TAU * C.w * s - C.y * tailTime + TAIL_PHASE_MUL * B.y);
+}
+
+// Turn follow-through: lateral tail offset (px, local y) opposite the turn.
+// turn = signed heading rate in rad/s (positive = clockwise on screen). Zero at
+// the neck, grows with the tail envelope power, soft-saturates so the bend
+// stays under TURN_LAG_MAX * size and relaxes to 0 when the turn ends.
+float turnLag(float s, float size, float turn) {
+  float x = turn / TURN_LAG_REF;
+  float n = x / (1.0 + abs(x));
+  return -n * TURN_LAG_MAX * size * pow(s, TAIL_ENV_POWER);
 }
 `;
 

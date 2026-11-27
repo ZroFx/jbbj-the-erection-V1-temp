@@ -9,9 +9,14 @@ import {
   it,
   vi,
 } from "vitest";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
-import { installMatchMedia, resetAscensionStore } from "./testUtils";
+import {
+  installMatchMedia,
+  resetAscensionStore,
+  resetSpatialNav,
+} from "./testUtils";
 
 /**
  * Page-level placement of the swimmer canvases: the FAR layer is its own fixed
@@ -31,9 +36,13 @@ beforeAll(() => {
 });
 beforeEach(() => {
   resetAscensionStore();
+  resetSpatialNav();
   resetInfra();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 async function renderPage(): Promise<void> {
   await act(async () => {
@@ -45,6 +54,9 @@ async function renderPage(): Promise<void> {
 describe("FAR / MID swimmer layer placement on the Ascension page", () => {
   it("mounts the FAR layer as a sibling between background and timeline", async () => {
     await renderPage();
+    // The timeline lives on the ERECTION tab only; JBBJ has none.
+    expect(screen.queryByTestId("layer-timeline")).toBeNull();
+    act(() => goToSection("erection"));
     const bg = screen.getByTestId("layer-background");
     const far = screen.getByTestId("layer-foreground-far");
     const timeline = screen.getByTestId("layer-timeline");
@@ -56,6 +68,37 @@ describe("FAR / MID swimmer layer placement on the Ascension page", () => {
     expect(bg.compareDocumentPosition(far) & FOLLOWING).toBeTruthy();
     expect(far.compareDocumentPosition(timeline) & FOLLOWING).toBeTruthy();
     expect(timeline.compareDocumentPosition(fg) & FOLLOWING).toBeTruthy();
+
+    // Parallax order: FAR z-5 < timeline z-10 < near swimmers z-15.
+    const mid = screen.getByTestId("layer-foreground-mid");
+    expect(far).toHaveClass("z-[5]");
+    expect(mid).toHaveClass("z-[15]");
+    expect(timeline).toHaveClass("z-10");
+    expect(far.compareDocumentPosition(timeline) & FOLLOWING).toBeTruthy();
+    expect(timeline.compareDocumentPosition(mid) & FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps the Erection Level barometer in the untranslated screen-space HUD on every plane", async () => {
+    await renderPage();
+    const sections = ["mission", "erection", "profile"] as const;
+    for (const section of sections) {
+      act(() => goToSection(section));
+      const hud = screen.getByTestId("persistent-hud");
+      const meter = screen.getByTestId("erection-meter");
+      expect(hud).toHaveAttribute("data-section", section);
+      expect(hud).toContainElement(meter);
+      expect(hud).toHaveClass("fixed", "inset-0", "pointer-events-none");
+      // The HUD hangs directly off the page root, outside every scene wrapper.
+      expect(hud.parentElement).toHaveAttribute("data-ocid", "ascension.page");
+      for (
+        let el: HTMLElement | null = meter;
+        el && el !== hud.parentElement;
+        el = el.parentElement
+      ) {
+        expect(el.style.transform).toBe("");
+      }
+      expect(hud.style.transform).toBe("");
+    }
   });
 
   it("makes the FAR layer inert, decorative and z-5", async () => {
@@ -66,7 +109,7 @@ describe("FAR / MID swimmer layer placement on the Ascension page", () => {
     expect(far).toHaveClass("fixed", "pointer-events-none", "z-[5]");
   });
 
-  it("keeps the FAR swimmer wrapper out of the foreground and the MID one in its own body-level layer above it", async () => {
+  it("keeps the FAR and MID swimmer wrappers out of the foreground, each in its own page-level layer", async () => {
     await renderPage();
     const far = screen.getByTestId("layer-foreground-far");
     const fg = screen.getByTestId("layer-foreground");
@@ -76,13 +119,13 @@ describe("FAR / MID swimmer layer placement on the Ascension page", () => {
 
     expect(far).toContainElement(farField);
     expect(fg).not.toContainElement(farField);
-    // The mid canvas is portalled to <body> so it paints above the chat drawer.
-    expect(midLayer.parentElement).toBe(document.body);
+    // The near canvas is a page sibling (z-15) above the timeline (z-10).
+    expect(midLayer.parentElement).toBe(far.parentElement);
     expect(midLayer).toContainElement(midField);
     expect(fg).not.toContainElement(midField);
     expect(far).not.toContainElement(midField);
     expect(midLayer).toHaveAttribute("aria-hidden", "true");
-    expect(midLayer).toHaveClass("fixed", "pointer-events-none", "z-[39]");
+    expect(midLayer).toHaveClass("fixed", "pointer-events-none", "z-[15]");
     expect(farField).toHaveAttribute(
       "data-ocid",
       "layer.swimmers.canvas_target",

@@ -1,7 +1,11 @@
 import { Canvas, addEffect, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { stepScrollFrame } from "../../../hooks/useAscensionController";
-import { ASCENSION_CONFIG } from "../../../lib/ascension/config";
+import {
+  cameraScrollPx,
+  stepCamera,
+} from "../../../lib/ascension/cameraController";
+import { SWIMMER_CAMERA_PARALLAX } from "../../../lib/ascension/config";
 import { markSceneReady } from "../../../lib/ascension/sceneReady";
 import { useAscensionStore } from "../../../lib/ascension/store";
 import { computeQuality } from "../../../lib/sperm/chunkManager";
@@ -127,7 +131,21 @@ function SwimScene({ layers, viewportHeight, coarse, overscanPx }: SceneProps) {
   // canvas renders. Stepping the shared scroll simulation here (idempotent per
   // frame timestamp) means both canvases and the DOM layers always read the
   // snapshot for the frame being drawn, whichever frame callback runs first.
-  useEffect(() => addEffect((timestamp) => stepScrollFrame(timestamp)), []);
+  // The shared vertical camera is stepped the same way, so the canvases and
+  // the DOM planes always show the same camera for the frame being drawn.
+  useEffect(
+    () =>
+      addEffect((timestamp) => {
+        stepCamera(timestamp);
+        stepScrollFrame(timestamp);
+      }),
+    [],
+  );
+  // Camera-induced offset is a scroll offset of this canvas's layer (the field
+  // is endless, so no strip is ever uncovered). It is kept apart from the
+  // swimmers' own swimming motion, which stays on their paths. Each canvas
+  // draws one layer; its parallax factor is the layer's named camera constant.
+  const cameraFactor = SWIMMER_CAMERA_PARALLAX[layers[0]];
 
   // Prewarm: generate and upload the chunks around the initial view before paint.
   useLayoutEffect(() => {
@@ -141,18 +159,16 @@ function SwimScene({ layers, viewportHeight, coarse, overscanPx }: SceneProps) {
       useSpermSettings.getState(),
       quality,
       spermClock.swim,
-      useAscensionStore.getState().overscroll,
+      useAscensionStore.getState().overscroll +
+        cameraScrollPx(cameraFactor, viewportHeight),
     );
     packAndUpload(world);
-  }, [world, width, height, viewportHeight, quality]);
+  }, [world, width, height, viewportHeight, quality, cameraFactor]);
 
   useFrame((_, delta) => {
     if (document.hidden) return;
     const settings = useSpermSettings.getState();
-    const { progress, velocity, blur, overscroll } =
-      useAscensionStore.getState();
-    const blurBoost = useAscensionStore.getState().blurBoost;
-    const smearDir = velocity === 0 ? 0 : Math.sign(velocity);
+    const { progress, overscroll } = useAscensionStore.getState();
     const c = stats.current;
     if (!c.ready && c.frames >= READY_FRAMES) {
       c.ready = true;
@@ -180,7 +196,7 @@ function SwimScene({ layers, viewportHeight, coarse, overscanPx }: SceneProps) {
       settings,
       quality,
       spermClock.swim,
-      overscroll,
+      overscroll + cameraScrollPx(cameraFactor, viewportHeight),
     );
     const result = changed ? packAndUpload(world) : world.result;
 
@@ -239,8 +255,6 @@ function SwimScene({ layers, viewportHeight, coarse, overscanPx }: SceneProps) {
         }
       }
       u.uScrollY.value = world.view.scrollY[layer];
-      u.uBlur.value =
-        smearDir * blur * ASCENSION_CONFIG.swimmerBlurPx[layer] * blurBoost;
       u.uSwimTime.value = spermClock.swim;
       u.uTailTime.value = spermClock.tail;
       u.uPixelRatio.value = dpr;

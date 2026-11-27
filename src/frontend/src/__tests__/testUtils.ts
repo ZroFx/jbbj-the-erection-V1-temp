@@ -1,14 +1,20 @@
 import { act } from "@testing-library/react";
 import { expect, vi } from "vitest";
+import { snapCamera } from "../lib/ascension/cameraController";
 import { ASCENSION_CONFIG } from "../lib/ascension/config";
 import { snapSection } from "../lib/ascension/sceneOffset";
 import { useAscensionStore } from "../lib/ascension/store";
 import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
 
-/** Back to THE ERECTION with no registered router navigator. */
+/** Back to the default JBBJ tab with no registered router navigator. */
 export function resetSpatialNav(): void {
-  useSpatialNavStore.setState({ section: "erection", navigator: null });
+  useSpatialNavStore.setState({
+    section: "jbbj",
+    mainSection: "jbbj",
+    navigator: null,
+  });
   snapSection(0);
+  snapCamera("jbbj");
 }
 
 /**
@@ -44,6 +50,21 @@ export function installMatchMedia(reduceMotion = true): void {
       dispatchEvent: vi.fn(() => false),
     })),
   });
+}
+
+/**
+ * Puts the nav on the ERECTION tab. On JBBJ the wheel, touch and keys glide the
+ * camera between the title and the information section; the cinematic
+ * spring scroll (wheel pool, target, velocity) drives the timeline elsewhere.
+ * Pair with resetSpatialNav() in cleanup.
+ */
+export function enterErectionNav(): void {
+  useSpatialNavStore.setState({
+    section: "erection",
+    mainSection: "erection",
+    navigator: null,
+  });
+  snapCamera("upper");
 }
 
 export function resetAscensionStore(): void {

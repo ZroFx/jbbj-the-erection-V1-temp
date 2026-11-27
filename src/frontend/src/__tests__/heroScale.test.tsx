@@ -1,10 +1,15 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { HeroBranding } from "../components/ascension/HeroBranding";
 import { easeInOutCubic, heroScale } from "../lib/ascension/scale";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
+import { resetSpatialNav } from "./testUtils";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetSpatialNav();
+});
 
 /** Parses the scale factor from the actual PNG logo image's inline transform. */
 function logoScale(): number {
@@ -99,7 +104,9 @@ describe("HeroBranding scale wiring", () => {
     expect(logoScale()).toBeCloseTo(0.7, 6);
   });
 
-  it("wraps the hero texts in the group while opacity stays on the outer root", () => {
+  it("wraps the hero texts in the group while opacity stays on the outer root (non-JBBJ tabs)", () => {
+    // The JBBJ tab ignores the scroll fade, so check it on another tab.
+    act(() => useSpatialNavStore.getState().setSection("mission"));
     const { container, rerender } = render(<HeroBranding progress={0.025} />);
     const group = screen.getByTestId("hero-group");
     const root = container.firstElementChild as HTMLElement;

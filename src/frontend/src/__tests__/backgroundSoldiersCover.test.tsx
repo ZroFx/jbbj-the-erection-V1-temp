@@ -103,61 +103,31 @@ describe("Layer 1 soldiers background (cover)", () => {
     }
   });
 
-  it("paints the scrim and readability overlays above the soldiers image", async () => {
+  it("paints a single uniform scrim above the soldiers image and nothing else", async () => {
     await renderAscension();
     const bg = screen.getByTestId("layer-background");
     const img = backgroundImage();
     const scrim = bg.querySelector<HTMLElement>(".bg-scrim");
-    const fade = bg.querySelector<HTMLElement>(".bg-top-fade");
-    const blur = bg.querySelector<HTMLElement>(".bg-top-blur");
-    const vignette = bg.querySelector<HTMLElement>(".bg-vignette");
     expect(scrim).not.toBeNull();
-    expect(fade).not.toBeNull();
-    expect(blur).not.toBeNull();
-    expect(vignette).not.toBeNull();
-
-    // Every overlay follows the image in document order, so it paints on top.
-    for (const overlay of [scrim, fade, blur, vignette] as HTMLElement[]) {
-      expect(
-        img.compareDocumentPosition(overlay) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-      expect(overlay).toHaveAttribute("aria-hidden", "true");
-    }
-
-    // The blur overlay still carries its three progressive bands.
     expect(
-      (blur as HTMLElement).querySelectorAll(".bg-top-blur-band").length,
-    ).toBe(3);
-  });
-
-  it("uses the lighter soft vignette utility alongside the base vignette", async () => {
-    await renderAscension();
-    const bg = screen.getByTestId("layer-background");
-    const soft = bg.querySelector<HTMLElement>(".bg-vignette.bg-vignette-soft");
-    expect(soft).not.toBeNull();
-    expect(soft).toHaveAttribute("aria-hidden", "true");
-    expectCssDrivenOverlay(soft as HTMLElement);
-    expect(
-      backgroundImage().compareDocumentPosition(soft as HTMLElement) &
+      img.compareDocumentPosition(scrim as HTMLElement) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    expect(scrim).toHaveAttribute("aria-hidden", "true");
+    // The vignette, top fade and top blur overlays are gone.
+    expect(bg.querySelector(".bg-vignette")).toBeNull();
+    expect(bg.querySelector(".bg-top-fade")).toBeNull();
+    expect(bg.querySelector(".bg-top-blur")).toBeNull();
   });
 
-  it("keeps the scrim and overlays CSS-only at rest and while scrolling", async () => {
+  it("keeps the scrim CSS-only at rest and while scrolling", async () => {
     await renderAscension();
     const bg = screen.getByTestId("layer-background");
-    const overlays = [
-      bg.querySelector<HTMLElement>(".bg-scrim"),
-      bg.querySelector<HTMLElement>(".bg-top-fade"),
-      bg.querySelector<HTMLElement>(".bg-top-blur"),
-      bg.querySelector<HTMLElement>(".bg-vignette"),
-      ...Array.from(bg.querySelectorAll<HTMLElement>(".bg-top-blur-band")),
-    ].filter((el): el is HTMLElement => el !== null);
-    expect(overlays.length).toBeGreaterThanOrEqual(7);
-
-    for (const el of overlays) expectCssDrivenOverlay(el);
+    const scrim = bg.querySelector<HTMLElement>(".bg-scrim");
+    expect(scrim).not.toBeNull();
+    expectCssDrivenOverlay(scrim as HTMLElement);
     setProgress(0.6);
-    for (const el of overlays) expectCssDrivenOverlay(el);
+    expectCssDrivenOverlay(scrim as HTMLElement);
   });
 });
 

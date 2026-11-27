@@ -1,14 +1,25 @@
 import { act, cleanup, fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAscensionController } from "../hooks/useAscensionController";
-import { ASCENSION_CONFIG as C } from "../lib/ascension/config";
+import {
+  ASCENSION_CONFIG as C,
+  CAMERA_PARALLAX,
+  SWIMMER_CAMERA_PARALLAX,
+} from "../lib/ascension/config";
 import { useAscensionStore } from "../lib/ascension/store";
 import {
   type FrameClock,
+  enterErectionNav,
   installFrameClock,
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
 } from "./testUtils";
+
+// The wheel spring drives the timeline on ERECTION; on JBBJ the same input
+// glides the shared camera between the title and the information section.
+beforeEach(() => enterErectionNav());
+afterEach(() => resetSpatialNav());
 
 const get = () => useAscensionStore.getState();
 const perEvent = C.wheelMaxDelta / C.totalScrollDistance;
@@ -95,6 +106,42 @@ describe("wheel input clamp", () => {
     wheel({ deltaY: 220 });
     settle();
     expect(get().target).toBe(0);
+  });
+});
+
+describe("ERECTION upward scroll traversal keeps the shared depth ordering", () => {
+  let clock: FrameClock;
+
+  beforeEach(() => {
+    clock = installFrameClock();
+    installMatchMedia(true);
+    resetAscensionStore();
+    renderHook(() => useAscensionController());
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("advances the shared progress on an upward wheel, so the aquarium traverses", () => {
+    // Scrolling up on ERECTION ascends the timeline (progress grows).
+    wheel({ deltaY: -220 });
+    clock.runUntilIdle();
+    expect(get().progress).toBeGreaterThan(0);
+    expect(get().target).toBeCloseTo(get().progress, 5);
+  });
+
+  it("moves the layers with the same FAR < plane < NEAR camera ordering as the JBBJ landing", () => {
+    // The ERECTION traversal and the JBBJ landing share one camera; the depth
+    // ordering the layers read must be identical on both.
+    expect(CAMERA_PARALLAX.far).toBeLessThan(CAMERA_PARALLAX.plane);
+    expect(CAMERA_PARALLAX.plane).toBeLessThan(CAMERA_PARALLAX.near);
+    // The FAR swimmer canvas uses the far factor; the NEAR (MID) canvas the near factor.
+    expect(SWIMMER_CAMERA_PARALLAX.far).toBe(CAMERA_PARALLAX.far);
+    expect(SWIMMER_CAMERA_PARALLAX.mid).toBe(CAMERA_PARALLAX.near);
+    // The timeline/player plane sits strictly between the two swimmer layers.
+    expect(SWIMMER_CAMERA_PARALLAX.far).toBeLessThan(CAMERA_PARALLAX.plane);
+    expect(CAMERA_PARALLAX.plane).toBeLessThan(SWIMMER_CAMERA_PARALLAX.mid);
   });
 });
 

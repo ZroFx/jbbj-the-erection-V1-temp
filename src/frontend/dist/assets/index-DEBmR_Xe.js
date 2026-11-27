@@ -23400,7 +23400,7 @@ var iiAttributesIDL = ({ IDL: I }) => I.Service({
 	})], []),
 	_initialize_access_control: I.Func([], [], [])
 });
-var II_SIGNER_CANISTER_ID = {}.II_CANISTER_ID ?? "rdmx6-jaaaa-aaaaa-aaadq-cai";
+var II_SIGNER_CANISTER_ID = "rdmx6-jaaaa-aaaaa-aaadq-cai";
 var InternetIdentityReactContext = (0, import_react.createContext)(void 0);
 /**
 * Single constructor for every `AuthClient` — the shared client built at
@@ -23423,7 +23423,7 @@ function buildAuthClient(config, loginOptions, createOptions) {
 	};
 	const identityProvider = resolveIdentityProvider({
 		envUrl: "https://id.ai/authorize",
-		envCanisterId: {}.II_CANISTER_ID
+		envCanisterId: "rdmx6-jaaaa-aaaaa-aaadq-cai"
 	});
 	const managed = {
 		...rest,
@@ -36590,7 +36590,7 @@ function useNavigate(_defaultOpts) {
 }
 //#endregion
 //#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@tanstack+react-router@1.131.50_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/@tanstack/react-router/dist/esm/utils.js
-var useLayoutEffect$7 = typeof window !== "undefined" ? import_react.useLayoutEffect : import_react.useEffect;
+var useLayoutEffect$9 = typeof window !== "undefined" ? import_react.useLayoutEffect : import_react.useEffect;
 function usePrevious$1(value) {
 	const ref = import_react.useRef({
 		value,
@@ -37082,7 +37082,7 @@ function Transitioner() {
 			unsub();
 		};
 	}, [router, router.history]);
-	useLayoutEffect$7(() => {
+	useLayoutEffect$9(() => {
 		if (typeof window !== "undefined" && router.ssr || mountLoadForRouter.current.router === router && mountLoadForRouter.current.mounted) return;
 		mountLoadForRouter.current = {
 			router,
@@ -37097,7 +37097,7 @@ function Transitioner() {
 		};
 		tryLoad();
 	}, [router]);
-	useLayoutEffect$7(() => {
+	useLayoutEffect$9(() => {
 		if (previousIsLoading && !isLoading) router.emit({
 			type: "onLoad",
 			...getLocationChangeInfo(router.state)
@@ -37107,7 +37107,7 @@ function Transitioner() {
 		router,
 		isLoading
 	]);
-	useLayoutEffect$7(() => {
+	useLayoutEffect$9(() => {
 		if (previousIsPagePending && !isPagePending) router.emit({
 			type: "onBeforeRouteMount",
 			...getLocationChangeInfo(router.state)
@@ -37117,7 +37117,7 @@ function Transitioner() {
 		previousIsPagePending,
 		router
 	]);
-	useLayoutEffect$7(() => {
+	useLayoutEffect$9(() => {
 		if (previousIsAnyPending && !isAnyPending) {
 			router.emit({
 				type: "onResolved",
@@ -37454,8 +37454,442 @@ function RouterProvider({ router, ...rest }) {
 	});
 }
 //#endregion
-//#region src/lib/ascension/sceneOffset.ts
+//#region src/lib/ascension/config.ts
 var import_client = /* @__PURE__ */ __toESM(require_client(), 1);
+/**
+* Ascension configuration — the single place to tune the experience.
+*
+* Every layer reads its behaviour from here; all derived values are pure
+* functions of `progress` (0..1) defined in `./scale.ts`.
+*/
+var ASCENSION_CONFIG = {
+	/** Market-cap range covered by the ascent. */
+	minMc: 0,
+	maxMc: 1e7,
+	/**
+	* Non-linear MC curve steepness. MC = max * (e^(k·p) − 1) / (e^k − 1).
+	* Higher values give more scroll distance to low market caps. 0 = linear.
+	* k = 5 keeps $0–$30K to roughly 7% of the track.
+	*/
+	scaleCurve: 5,
+	/** Wheel delta (px) needed to travel from $0 to $10M. */
+	totalScrollDistance: 9e3,
+	/** Touch swipe distance is multiplied by this before applying. */
+	touchMultiplier: 2.4,
+	/** Keyboard steps in progress units. */
+	arrowStep: .02,
+	pageStep: .1,
+	/**
+	* The single spring follower (progress chases target). Natural frequency in
+	* rad/s and damping ratio (<1 is underdamped). Wheel notches no longer step
+	* the target: they are released into it by an exponential drain (see
+	* `wheelDrainTime`), so this spring only ever sees a smoothly moving target.
+	* 10 / 0.8 glides, settles in about half a second with a barely visible
+	* overshoot, and gives a small elastic turn-around on reversal.
+	*/
+	springFrequency: 10,
+	springDamping: .8,
+	/**
+	* Longest frame step (s) the integrator will accept. A stalled frame slows
+	* the motion down instead of leaping a large distance in one frame.
+	*/
+	springMaxDt: 1 / 30,
+	/** Fixed integration sub-step (s) so the spring is frame-rate independent. */
+	springSubStep: 1 / 240,
+	/** Settle thresholds: progress distance and velocity (progress/s). */
+	springRestDelta: 1e-5,
+	springRestVelocity: 2e-4,
+	/** Largest wheel delta (px, after deltaMode scaling) applied per event. */
+	wheelMaxDelta: 220,
+	/**
+	* Wheel impulses accumulate in a pending pool (progress units) that drains
+	* into the target with this time constant (s). Consecutive clicky notches
+	* overlap in the pool, so motion is continuous at any notch rate.
+	*/
+	wheelDrainTime: .07,
+	/** Largest pending wheel pool (progress units), so a huge burst cannot launch the timeline. */
+	wheelMaxPending: .12,
+	/**
+	* Elastic overscroll at $0 / $10M (visual-only). Max display offset (px),
+	* rubber-band stiffness scale (px of pull for half-resistance), pull cap (px)
+	* and return-spring frequency (rad/s, critically damped).
+	*/
+	overscrollEnabled: true,
+	overscrollMaxPx: 72,
+	overscrollPullScale: 160,
+	overscrollMaxPull: 700,
+	overscrollFrequency: 13,
+	/** Middle-click autoscroll: dead zone (px), full-speed offset (px), top speed (progress/s). */
+	autoscrollDeadZone: 12,
+	autoscrollFullOffset: 220,
+	autoscrollMaxSpeed: .22,
+	/** Time constant (s) of the low-pass on the published scroll velocity. */
+	velocitySmoothing: .035,
+	/**
+	* Scroll blur. Speed is the timeline speed in px/s: no blur below the dead
+	* zone, a smoothstep ramp up to full blur at `blurFullSpeed`. The amount is
+	* low-passed (fast attack, slower release) so it eases out on slowdown.
+	*/
+	blurDeadZone: 20,
+	blurFullSpeed: 600,
+	blurAttackTime: .05,
+	blurReleaseTime: .14,
+	/** Vertical blur at full amount: timeline std-deviation, swimmer smear (px). */
+	timelineBlurPx: 10,
+	swimmerBlurPx: {
+		far: 16,
+		mid: 48
+	},
+	/** Layer 1: number of frames in the (future) image sequence / video. */
+	frameCount: 900,
+	/** Layer 2: timeline length expressed in viewport heights. */
+	trackViewports: 8,
+	/** Fixed reading point, as a fraction of viewport height from the top. */
+	readingPoint: .55,
+	/** Layer 3: foreground speed relative to the timeline (>1 = faster). */
+	parallaxMultiplier: 6,
+	/** Runtime-adjustable range for the parallax multiplier. */
+	parallaxMultiplierMin: 1,
+	parallaxMultiplierMax: 8,
+	/**
+	* Relative depth speeds applied on top of the multiplier, indexed
+	* [far, mid, near] (see ForegroundLayer DEPTHS). The timeline rail is the
+	* 1x reference, so the ordering is far < mid < timeline(1) < near: the
+	* timeline and the player depth plane sit at an intermediate speed between
+	* the FAR and NEAR swimmer depths.
+	*/
+	parallaxDepthSpeeds: [
+		.5,
+		.85,
+		1.5
+	],
+	/** Demo current market cap for the "JBBJ IS HERE" marker. DEMO DATA. */
+	demoCurrentMc: 42e4,
+	/** Demo historical all-time-high market cap for the rail segments. DEMO DATA. */
+	demoAthMc: 12e5
+};
+/**
+* Vertical camera controller tuning (see cameraController.ts). Distances are in
+* screens (1 = one viewport height), times in seconds.
+*/
+var CAMERA_CONFIG = {
+	/** Critically damped spring time constant: ~1s for a one-screen glide. */
+	smoothTime: .5,
+	/** Same spring under prefers-reduced-motion (near-instant, still no snap). */
+	reducedSmoothTime: .12,
+	/** Enforced maximum camera velocity (screens/s): long trips stay fast but natural. */
+	maxSpeed: 3.4,
+	/** Longest frame step accepted; a stalled frame slows the motion instead of leaping. */
+	maxDt: 1 / 30,
+	/** Settle thresholds: distance (screens) and speed (screens/s). */
+	restDistance: 6e-4,
+	restSpeed: .003,
+	/** The camera counts as having arrived at an anchor within this distance (screens). */
+	arrivedTolerance: .015,
+	/** Smallest wheel delta (px) and touch swipe (px) that triggers an automatic glide. */
+	wheelThresholdPx: 2,
+	touchThresholdPx: 28
+};
+/**
+* Camera parallax factors, back to front. A layer is displaced by
+* (anchor - cameraY) * viewportHeight * factor, so a larger factor moves
+* faster in response to the camera. The content plane is world-locked (1);
+* the static background and the fixed HUD never move. The FAR and NEAR
+* magnitudes mirror the swimmer scroll parallax in lib/sperm/config.ts
+* (far 0.2 < timeline rail 1x < NEAR/MID 1.6), so the camera axis and the
+* scroll axis share one depth order: far < plane < near.
+*/
+var CAMERA_PARALLAX = {
+	background: 0,
+	/** FAR small swimmers: slowest. */
+	far: .35,
+	/** Content plane: ERECTION timeline, MISSION race plane. */
+	plane: 1,
+	/** JBBJ hero title and information section share the world-locked plane. */
+	center: 1,
+	/** NEAR large swimmers (the MID swimmer layer): fastest, drawn in front of the plane. */
+	near: 1.6,
+	hud: 0
+};
+/** Camera parallax factor per swimmer layer name. */
+var SWIMMER_CAMERA_PARALLAX = {
+	far: CAMERA_PARALLAX.far,
+	mid: CAMERA_PARALLAX.near
+};
+/** Market-cap rail segment colours: $0→current, current→ATH, ATH→$10M. */
+var TIMELINE_COLORS = {
+	hotPink: "#FF4F98",
+	mutedRose: "#AF5577",
+	creamWhite: "#FFF0F3",
+	/** Hot Pink at ~35% / ~60% alpha for the marker glow and ping. */
+	hotPinkGlow: "#FF4F9859",
+	hotPinkPing: "#FF4F9899",
+	/** Cream at 80% alpha for labels sitting on the muted-rose segment. */
+	creamSoft: "#FFF0F3CC"
+};
+var MAJOR_TICKS = [
+	0,
+	1e4,
+	25e3,
+	5e4,
+	1e5,
+	25e4,
+	5e5,
+	1e6,
+	25e5,
+	5e6,
+	75e5,
+	1e7
+];
+var MINOR_TICKS = [
+	5e3,
+	15e3,
+	2e4,
+	35e3,
+	4e4,
+	6e4,
+	7e4,
+	8e4,
+	9e4,
+	15e4,
+	2e5,
+	3e5,
+	35e4,
+	4e5,
+	6e5,
+	7e5,
+	8e5,
+	9e5,
+	15e5,
+	2e6,
+	3e6,
+	35e5,
+	4e6,
+	45e5,
+	6e6,
+	65e5,
+	7e6,
+	8e6,
+	85e5,
+	9e6,
+	95e5
+];
+//#endregion
+//#region src/lib/ascension/cameraController.ts
+/**
+* The ONE shared vertical camera controller.
+*
+* The aquarium is a single continuous vertical world measured in SCREENS (1 =
+* one viewport height) with the camera looking at `getCameraY()`. Named anchors
+* (CAMERA_ANCHORS):
+*
+*   upper (-1)  the slot above JBBJ, shared by MISSION and ERECTION content
+*    jbbj  (0)  the JBBJ landing (title) - the centre anchor
+*    info  (1)  the JBBJ information section below the title
+*
+* Camera Y grows downward: moving the camera down (larger Y) moves world
+* content up the screen. A layer with parallax factor `f` whose content lives
+* at world anchor `a` is drawn `(a - cameraY) * viewportHeight * f` px from its
+* home position (see `cameraOffsetPx` / `useCameraOffset`). Factors are named
+* constants in CAMERA_PARALLAX (config.ts): static background 0, FAR swimmers
+* slowest, the content plane (ERECTION timeline, MISSION race plane) at 1,
+* NEAR swimmers fastest, the HUD 0.
+*
+* Motion: a critically damped spring ("smooth damp") with an enforced maximum
+* velocity. It is frame-rate independent (dt is clamped, so a stalled frame
+* slows the motion instead of leaping), never overshoots, and settles within a
+* small epsilon instead of creeping or jittering. Re-targeting mid-flight
+* keeps the current velocity, so there are no snaps or teleports.
+*
+* API for page and race tasks:
+*   getCameraY() / getCameraTarget() / getCameraVelocity()  current state
+*   isCameraTravelling() / isCameraAt(anchor)               travel status
+*   goToCameraTarget(anchorOrScreens, { source })           glide there
+*   interruptCamera()                                       stop travelling (decelerates)
+*   snapCamera(anchorOrScreens)                             jump (initial load only)
+*   setCameraLock(locked) / isCameraLocked()                lock USER-INPUT travel
+*   subscribeCamera(fn) / useCameraY()                      observe (useCameraY
+*                                                           re-renders per frame:
+*                                                           prefer subscribeCamera
+*                                                           or useCameraOffset)
+*   cameraOffsetPx(factor, anchor) / useCameraOffset(ref, factor, anchor)
+*                                                           DOM layers (CSS `translate`)
+*   cameraScrollPx(factor, viewportHeight)                  canvas layers (scroll px)
+*   stepCamera(now)                                         idempotent per frame; the
+*                                                           internal rAF loop and the
+*                                                           WebGL canvases both call it
+*
+* Later tasks: the race loop and the challenges index call
+* `goToCameraTarget(CAMERA_ANCHORS.upper)` (or a number of screens) and read
+* `isCameraAt` to know when the camera arrived. Navigation by section goes
+* through spatialNavStore's goToSection, which routes here.
+*/
+var CAMERA_ANCHORS = {
+	upper: -1,
+	jbbj: 0,
+	info: 1
+};
+var cam = {
+	y: 0,
+	v: 0,
+	target: 0,
+	moving: false,
+	locked: false,
+	raf: 0,
+	last: 0,
+	frame: Number.NEGATIVE_INFINITY
+};
+var listeners$4 = /* @__PURE__ */ new Set();
+function notify$1() {
+	for (const fn of listeners$4) fn();
+}
+function resolve(target) {
+	return typeof target === "number" ? target : CAMERA_ANCHORS[target];
+}
+function reducedMotion() {
+	return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+/** The Y (screens) the camera is travelling to, or resting at. */
+function getCameraTarget() {
+	return cam.target;
+}
+/** True while an automatic travel is in progress. */
+function isCameraTravelling() {
+	return cam.moving;
+}
+/** True when the camera has arrived at (and is resting on) `target`. */
+function isCameraAt(target) {
+	return !cam.moving && Math.abs(cam.y - resolve(target)) <= CAMERA_CONFIG.arrivedTolerance;
+}
+function subscribeCamera(fn) {
+	listeners$4.add(fn);
+	return () => {
+		listeners$4.delete(fn);
+	};
+}
+/**
+* Advances the camera to the frame at `now` (ms). Idempotent per timestamp, so
+* the internal rAF loop and the canvases' frame callbacks can both call it and
+* every layer shows the same camera for the frame being drawn.
+*/
+function stepCamera(now) {
+	if (!cam.moving || now <= cam.frame + .5) return;
+	cam.frame = now;
+	const dt = Math.min(Math.max(cam.last ? (now - cam.last) / 1e3 : 1 / 60, 0), CAMERA_CONFIG.maxDt);
+	cam.last = now;
+	if (dt === 0) return;
+	const smooth = reducedMotion() ? CAMERA_CONFIG.reducedSmoothTime : CAMERA_CONFIG.smoothTime;
+	const omega = 2 / smooth;
+	const x = omega * dt;
+	const decay = 1 / (1 + x + .48 * x * x + .235 * x * x * x);
+	const maxChange = CAMERA_CONFIG.maxSpeed * smooth;
+	const change = Math.min(maxChange, Math.max(-maxChange, cam.y - cam.target));
+	const goal = cam.y - change;
+	const temp = (cam.v + omega * change) * dt;
+	cam.v = (cam.v - omega * temp) * decay;
+	let next = goal + (change + temp) * decay;
+	if (cam.target - cam.y > 0 === next > cam.target) {
+		next = cam.target;
+		cam.v = 0;
+	}
+	cam.y = next;
+	if (Math.abs(cam.target - cam.y) < CAMERA_CONFIG.restDistance && Math.abs(cam.v) < CAMERA_CONFIG.restSpeed) {
+		cam.y = cam.target;
+		cam.v = 0;
+		cam.moving = false;
+		cam.last = 0;
+	}
+	notify$1();
+}
+function tick(now) {
+	cam.raf = 0;
+	stepCamera(now);
+	if (cam.moving) cam.raf = requestAnimationFrame(tick);
+}
+function wake$1() {
+	if (cam.moving) return;
+	if (typeof requestAnimationFrame !== "function") {
+		cam.y = cam.target;
+		cam.v = 0;
+		notify$1();
+		return;
+	}
+	cam.moving = true;
+	cam.last = 0;
+	if (!cam.raf) cam.raf = requestAnimationFrame(tick);
+}
+/**
+* Glides the camera to an anchor name or a Y in screens. Re-targeting while
+* travelling keeps the current velocity. User-input travel is ignored while
+* the camera is locked (see setCameraLock); navigation is never blocked.
+*/
+function goToCameraTarget(target, options = {}) {
+	if (options.source === "input" && cam.locked) return;
+	const next = resolve(target);
+	if (next === cam.target && (cam.moving || cam.y === next)) return;
+	cam.target = next;
+	if (cam.y === next && cam.v === 0) return;
+	wake$1();
+}
+/**
+* Hands control to the user: stops the automatic travel, decelerating along
+* the same spring (no abrupt stop). Wheel, touch and key handlers call this
+* (directly or by re-targeting) before doing anything else.
+*/
+function interruptCamera() {
+	if (!cam.moving) return;
+	const smooth = reducedMotion() ? CAMERA_CONFIG.reducedSmoothTime : CAMERA_CONFIG.smoothTime;
+	cam.target = cam.y + cam.v * smooth / 2;
+}
+/** Jumps the camera without animating (initial load / direct links only). */
+function snapCamera(target) {
+	cam.y = resolve(target);
+	cam.target = cam.y;
+	cam.v = 0;
+	cam.moving = false;
+	cam.last = 0;
+	notify$1();
+}
+/**
+* Vertical px a DOM layer with parallax `factor`, whose content lives at world
+* `anchor` (screens), is displaced from its home position right now.
+*/
+function cameraOffsetPx(factor, anchor = 0) {
+	if (typeof window === "undefined") return 0;
+	return (anchor - cam.y) * window.innerHeight * factor;
+}
+/**
+* Canvas layers (swimmers) live in an endless field: their scroll offset (px,
+* added to the layer's own scroll) for parallax `factor`.
+*/
+function cameraScrollPx(factor, viewportHeight) {
+	return -cam.y * viewportHeight * factor;
+}
+/**
+* Writes the camera displacement onto the element's CSS `translate` property
+* (independent of `transform`, which the horizontal scene offset owns).
+*/
+function useCameraOffset(ref, factor, anchor = 0) {
+	(0, import_react.useLayoutEffect)(() => {
+		const apply = () => {
+			const el = ref.current;
+			if (!el) return;
+			const px = cameraOffsetPx(factor, anchor);
+			el.style.translate = Math.abs(px) < .01 ? "" : `0px ${px.toFixed(2)}px`;
+		};
+		apply();
+		window.addEventListener("resize", apply);
+		const off = subscribeCamera(apply);
+		return () => {
+			window.removeEventListener("resize", apply);
+			off();
+		};
+	}, [
+		ref,
+		factor,
+		anchor
+	]);
+}
 var DRAWER_FRACTION = .33;
 var DRAWER_MIN_PX = 320;
 /** Depth factors: 1.0 is the logo, which ends centered in the left 67%. */
@@ -37496,7 +37930,11 @@ var drawer = {
 	min: 0,
 	max: 1
 };
-/** Spatial section position: -1 MISSION, 0 THE ERECTION, +1 PROFILE. */
+/**
+* Section position: -1 (MISSION, one viewport left) .. 0 (JBBJ/ERECTION, the
+* centre) .. 1 (PROFILE, one viewport right). The spring is symmetric so the
+* scene pans left for MISSION and right for PROFILE by the same distance.
+*/
 var section = {
 	value: 0,
 	velocity: 0,
@@ -37573,9 +38011,9 @@ function prefersReducedMotion$1() {
 	return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 /**
-* Sends the section spring toward `position` (-1, 0 or +1). Same feel as the
-* drawer; under prefers-reduced-motion it is a very short, critically damped
-* spring that effectively snaps.
+* Sends the section spring toward `position` (-1 MISSION, 0 centre, 1 PROFILE).
+* Same feel as the drawer; under prefers-reduced-motion it is a very short,
+* critically damped spring that effectively snaps.
 */
 function setSectionTarget(position) {
 	const reduced = prefersReducedMotion$1();
@@ -37601,7 +38039,7 @@ function drawerOffsetPx(depth) {
 	if (typeof window === "undefined") return 0;
 	return -drawer.value * sceneShiftPx(window.innerWidth) * depth;
 }
-/** Signed horizontal section offset (px) for a layer at `depth` right now. */
+/** Horizontal profile-overlay offset (px, <= 0) for a layer at `depth` right now. */
 function sectionOffsetPx(depth) {
 	if (typeof window === "undefined") return 0;
 	return -section.value * window.innerWidth * depth;
@@ -37639,7 +38077,7 @@ function overscanFor(depth) {
 	return Math.max(0, Math.min(travel, Math.floor((MAX_CANVAS_PX - w) / 2)));
 }
 /**
-* Pixels a layer at `depth` can travel in either direction (section shift of
+* Pixels a layer at `depth` can travel in either direction (overlay shift of
 * one viewport plus the drawer shift, scaled by depth). Canvases and the
 * background extend this far past BOTH edges, so no edge shows at any
 * offset and the visible middle stays the viewport.
@@ -37700,43 +38138,86 @@ var createImpl = (createState) => {
 var create = ((createState) => createState ? createImpl(createState) : createImpl);
 //#endregion
 //#region src/lib/ui/spatialNavStore.ts
-/** Position on the horizontal axis: MISSION <- THE ERECTION -> PROFILE. */
+/**
+* Horizontal scene position. JBBJ (the landing) and ERECTION sit at the centre
+* (0); MISSION is one viewport to the LEFT (-1) and the PROFILE overlay one
+* viewport to the RIGHT (1). The scene offset spring shifts the one shared
+* aquarium by exactly this distance, so MISSION pans left and PROFILE pans
+* right while ERECTION only moves the vertical camera.
+*/
 var SECTION_POSITION = {
 	mission: -1,
+	jbbj: 0,
 	erection: 0,
 	profile: 1
 };
 var SECTION_PATH = {
 	mission: "/mission",
-	erection: "/",
+	jbbj: "/",
+	erection: "/erection",
 	profile: "/profile"
 };
+/**
+* Vertical camera anchor of each main tab. ERECTION rides the upper world slot
+* (the market-cap timeline and challenges); JBBJ is the centre anchor (its
+* information section sits below, reached by scrolling). MISSION is a purely
+* horizontal destination, so it keeps the centre anchor and never travels up to
+* the ERECTION timeline.
+*/
+var SECTION_CAMERA_ANCHOR = {
+	mission: "jbbj",
+	jbbj: "jbbj",
+	erection: "upper"
+};
+function isMainSection(section) {
+	return section !== "profile";
+}
 /** The spatial section a pathname shows, or null for ordinary routes. */
 function sectionForPath(pathname) {
 	const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") || "/" : pathname;
-	if (clean === "/") return "erection";
+	if (clean === "/") return "jbbj";
 	if (clean === "/mission") return "mission";
+	if (clean === "/erection") return "erection";
 	if (clean === "/profile") return "profile";
 	return null;
 }
-var initialSection = (typeof window !== "undefined" ? sectionForPath(window.location.pathname) : null) ?? "erection";
+var initialSection = (typeof window !== "undefined" ? sectionForPath(window.location.pathname) : null) ?? "jbbj";
 snapSection(SECTION_POSITION[initialSection]);
+snapCamera(SECTION_CAMERA_ANCHOR[isMainSection(initialSection) ? initialSection : "jbbj"]);
 /** Spatial section state; the URL is the source of truth, this mirrors it. */
 var useSpatialNavStore = create((set, get) => ({
 	section: initialSection,
+	mainSection: isMainSection(initialSection) ? initialSection : "jbbj",
 	navigator: null,
 	setSection: (section) => {
 		if (get().section === section) return;
-		set({ section });
+		set(isMainSection(section) ? {
+			section,
+			mainSection: section
+		} : { section });
 		setSectionTarget(SECTION_POSITION[section]);
+		if (isMainSection(section)) glideToSection(section);
 	},
 	setNavigator: (navigator) => set({ navigator })
 }));
-/** Goes to a section: through the router when Layout is mounted, else directly. */
+/**
+* Glides the shared vertical camera to a main tab's anchor (MISSION and
+* ERECTION: the upper slot; JBBJ: the title). Also brings the camera back from
+* the JBBJ information section when JBBJ is already the active tab.
+*/
+function glideToSection(section) {
+	goToCameraTarget(SECTION_CAMERA_ANCHOR[section]);
+}
+/**
+* Goes to a section: through the router when Layout is mounted, else directly.
+* Every main-tab move (tab clicks, the animated title, the race entry) is
+* routed through the shared camera controller.
+*/
 function goToSection(section) {
 	const { navigator, setSection } = useSpatialNavStore.getState();
 	if (navigator) navigator(section);
 	else setSection(section);
+	if (isMainSection(section)) glideToSection(section);
 }
 //#endregion
 //#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/lucide-react@0.511.0_react@19.1.5/node_modules/lucide-react/dist/esm/shared/src/utils.js
@@ -37940,6 +38421,30 @@ var Bug = createLucideIcon("bug", [
 	["path", {
 		d: "M17.2 17c2.1.1 3.8 1.9 3.8 4",
 		key: "k3fwyw"
+	}]
+]);
+/**
+* @license lucide-react v0.511.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ChartColumn = createLucideIcon("chart-column", [
+	["path", {
+		d: "M3 3v16a2 2 0 0 0 2 2h16",
+		key: "c24i48"
+	}],
+	["path", {
+		d: "M18 17V9",
+		key: "2bz60n"
+	}],
+	["path", {
+		d: "M13 17V5",
+		key: "1frdt8"
+	}],
+	["path", {
+		d: "M8 17v-3",
+		key: "17ska0"
 	}]
 ]);
 /**
@@ -38313,6 +38818,28 @@ var Inbox = createLucideIcon("inbox", [["polyline", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Info = createLucideIcon("info", [
+	["circle", {
+		cx: "12",
+		cy: "12",
+		r: "10",
+		key: "1mglay"
+	}],
+	["path", {
+		d: "M12 16v-4",
+		key: "1dtifu"
+	}],
+	["path", {
+		d: "M12 8h.01",
+		key: "e9boi3"
+	}]
+]);
+/**
+* @license lucide-react v0.511.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Link2 = createLucideIcon("link-2", [
 	["path", {
 		d: "M9 17H7A5 5 0 0 1 7 7h2",
@@ -38328,6 +38855,26 @@ var Link2 = createLucideIcon("link-2", [
 		y1: "12",
 		y2: "12",
 		key: "1jonct"
+	}]
+]);
+/**
+* @license lucide-react v0.511.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var ListFilter = createLucideIcon("list-filter", [
+	["path", {
+		d: "M3 6h18",
+		key: "d0wm0j"
+	}],
+	["path", {
+		d: "M7 12h10",
+		key: "b7w52i"
+	}],
+	["path", {
+		d: "M10 18h4",
+		key: "1ulq68"
 	}]
 ]);
 /**
@@ -38547,6 +39094,30 @@ var Radio = createLucideIcon("radio", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Repeat2 = createLucideIcon("repeat-2", [
+	["path", {
+		d: "m2 9 3-3 3 3",
+		key: "1ltn5i"
+	}],
+	["path", {
+		d: "M13 18H7a2 2 0 0 1-2-2V6",
+		key: "1r6tfw"
+	}],
+	["path", {
+		d: "m22 15-3 3-3-3",
+		key: "4rnwn2"
+	}],
+	["path", {
+		d: "M11 6h6a2 2 0 0 1 2 2v10",
+		key: "2f72bc"
+	}]
+]);
+/**
+* @license lucide-react v0.511.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var RotateCw = createLucideIcon("rotate-cw", [["path", {
 	d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8",
 	key: "1p45f6"
@@ -38582,6 +39153,21 @@ var Scale = createLucideIcon("scale", [
 		key: "3gwbw2"
 	}]
 ]);
+/**
+* @license lucide-react v0.511.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Search = createLucideIcon("search", [["path", {
+	d: "m21 21-4.34-4.34",
+	key: "14j7rj"
+}], ["circle", {
+	cx: "11",
+	cy: "11",
+	r: "8",
+	key: "4ej97u"
+}]]);
 /**
 * @license lucide-react v0.511.0 - ISC
 *
@@ -38956,7 +39542,7 @@ var isZeroValueString = (v) => /^0[^.\s]+$/u.test(v);
 //#endregion
 //#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/motion-utils@12.36.0/node_modules/motion-utils/dist/es/memo.mjs
 /*#__NO_SIDE_EFFECTS__*/
-function memo$3(callback) {
+function memo$4(callback) {
 	let result;
 	return () => {
 		if (result === void 0) result = callback();
@@ -40840,7 +41426,7 @@ var supportsFlags = {};
 //#endregion
 //#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/motion-dom@12.38.0/node_modules/motion-dom/dist/es/utils/supports/memo.mjs
 function memoSupports(callback, supportsFlag) {
-	const memoized = /* @__PURE__ */ memo$3(callback);
+	const memoized = /* @__PURE__ */ memo$4(callback);
 	return () => supportsFlags[supportsFlag] ?? memoized();
 }
 //#endregion
@@ -41251,7 +41837,7 @@ var colorProperties = /* @__PURE__ */ new Set([
 	"borderBottomColor",
 	"borderLeftColor"
 ]);
-var supportsWaapi = /*@__PURE__*/ memo$3(() => Object.hasOwnProperty.call(Element.prototype, "animate"));
+var supportsWaapi = /*@__PURE__*/ memo$4(() => Object.hasOwnProperty.call(Element.prototype, "animate"));
 function supportsBrowserAnimation(options) {
 	const { motionValue, name, repeatDelay, repeatType, damping, type, keyframes } = options;
 	/**
@@ -46090,6 +46676,193 @@ var MotionConfigContext = (0, import_react.createContext)({
 	reducedMotion: "never"
 });
 //#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/framer-motion@12.38.0_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/framer-motion/dist/es/utils/use-composed-ref.mjs
+/**
+* Taken from https://github.com/radix-ui/primitives/blob/main/packages/react/compose-refs/src/compose-refs.tsx
+*/
+/**
+* Set a given ref to a given value
+* This utility takes care of different types of refs: callback refs and RefObject(s)
+*/
+function setRef$1(ref, value) {
+	if (typeof ref === "function") return ref(value);
+	else if (ref !== null && ref !== void 0) ref.current = value;
+}
+/**
+* A utility to compose multiple refs together
+* Accepts callback refs and RefObject(s)
+*/
+function composeRefs$1(...refs) {
+	return (node) => {
+		let hasCleanup = false;
+		const cleanups = refs.map((ref) => {
+			const cleanup = setRef$1(ref, node);
+			if (!hasCleanup && typeof cleanup === "function") hasCleanup = true;
+			return cleanup;
+		});
+		if (hasCleanup) return () => {
+			for (let i = 0; i < cleanups.length; i++) {
+				const cleanup = cleanups[i];
+				if (typeof cleanup === "function") cleanup();
+				else setRef$1(refs[i], null);
+			}
+		};
+	};
+}
+/**
+* A custom hook that composes multiple refs
+* Accepts callback refs and RefObject(s)
+*/
+function useComposedRefs$1(...refs) {
+	return import_react.useCallback(composeRefs$1(...refs), refs);
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/framer-motion@12.38.0_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/framer-motion/dist/es/components/AnimatePresence/PopChild.mjs
+/**
+* Measurement functionality has to be within a separate component
+* to leverage snapshot lifecycle.
+*/
+var PopChildMeasure = class extends import_react.Component {
+	getSnapshotBeforeUpdate(prevProps) {
+		const element = this.props.childRef.current;
+		if (isHTMLElement$1(element) && prevProps.isPresent && !this.props.isPresent && this.props.pop !== false) {
+			const parent = element.offsetParent;
+			const parentWidth = isHTMLElement$1(parent) ? parent.offsetWidth || 0 : 0;
+			const parentHeight = isHTMLElement$1(parent) ? parent.offsetHeight || 0 : 0;
+			const computedStyle = getComputedStyle(element);
+			const size = this.props.sizeRef.current;
+			size.height = parseFloat(computedStyle.height);
+			size.width = parseFloat(computedStyle.width);
+			size.top = element.offsetTop;
+			size.left = element.offsetLeft;
+			size.right = parentWidth - size.width - size.left;
+			size.bottom = parentHeight - size.height - size.top;
+		}
+		return null;
+	}
+	/**
+	* Required with getSnapshotBeforeUpdate to stop React complaining.
+	*/
+	componentDidUpdate() {}
+	render() {
+		return this.props.children;
+	}
+};
+function PopChild({ children, isPresent, anchorX, anchorY, root, pop }) {
+	const id = (0, import_react.useId)();
+	const ref = (0, import_react.useRef)(null);
+	const size = (0, import_react.useRef)({
+		width: 0,
+		height: 0,
+		top: 0,
+		left: 0,
+		right: 0,
+		bottom: 0
+	});
+	const { nonce } = (0, import_react.useContext)(MotionConfigContext);
+	const composedRef = useComposedRefs$1(ref, children.props?.ref ?? children?.ref);
+	/**
+	* We create and inject a style block so we can apply this explicit
+	* sizing in a non-destructive manner by just deleting the style block.
+	*
+	* We can't apply size via render as the measurement happens
+	* in getSnapshotBeforeUpdate (post-render), likewise if we apply the
+	* styles directly on the DOM node, we might be overwriting
+	* styles set via the style prop.
+	*/
+	(0, import_react.useInsertionEffect)(() => {
+		const { width, height, top, left, right, bottom } = size.current;
+		if (isPresent || pop === false || !ref.current || !width || !height) return;
+		const x = anchorX === "left" ? `left: ${left}` : `right: ${right}`;
+		const y = anchorY === "bottom" ? `bottom: ${bottom}` : `top: ${top}`;
+		ref.current.dataset.motionPopId = id;
+		const style = document.createElement("style");
+		if (nonce) style.nonce = nonce;
+		const parent = root ?? document.head;
+		parent.appendChild(style);
+		if (style.sheet) style.sheet.insertRule(`
+          [data-motion-pop-id="${id}"] {
+            position: absolute !important;
+            width: ${width}px !important;
+            height: ${height}px !important;
+            ${x}px !important;
+            ${y}px !important;
+          }
+        `);
+		return () => {
+			ref.current?.removeAttribute("data-motion-pop-id");
+			if (parent.contains(style)) parent.removeChild(style);
+		};
+	}, [isPresent]);
+	return (0, import_jsx_runtime.jsx)(PopChildMeasure, {
+		isPresent,
+		childRef: ref,
+		sizeRef: size,
+		pop,
+		children: pop === false ? children : import_react.cloneElement(children, { ref: composedRef })
+	});
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/framer-motion@12.38.0_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/framer-motion/dist/es/components/AnimatePresence/PresenceChild.mjs
+var PresenceChild = ({ children, initial, isPresent, onExitComplete, custom, presenceAffectsLayout, mode, anchorX, anchorY, root }) => {
+	const presenceChildren = useConstant(newChildrenMap);
+	const id = (0, import_react.useId)();
+	let isReusedContext = true;
+	let context = (0, import_react.useMemo)(() => {
+		isReusedContext = false;
+		return {
+			id,
+			initial,
+			isPresent,
+			custom,
+			onExitComplete: (childId) => {
+				presenceChildren.set(childId, true);
+				for (const isComplete of presenceChildren.values()) if (!isComplete) return;
+				onExitComplete && onExitComplete();
+			},
+			register: (childId) => {
+				presenceChildren.set(childId, false);
+				return () => presenceChildren.delete(childId);
+			}
+		};
+	}, [
+		isPresent,
+		presenceChildren,
+		onExitComplete
+	]);
+	/**
+	* If the presence of a child affects the layout of the components around it,
+	* we want to make a new context value to ensure they get re-rendered
+	* so they can detect that layout change.
+	*/
+	if (presenceAffectsLayout && isReusedContext) context = { ...context };
+	(0, import_react.useMemo)(() => {
+		presenceChildren.forEach((_, key) => presenceChildren.set(key, false));
+	}, [isPresent]);
+	/**
+	* If there's no `motion` components to fire exit animations, we want to remove this
+	* component immediately.
+	*/
+	import_react.useEffect(() => {
+		!isPresent && !presenceChildren.size && onExitComplete && onExitComplete();
+	}, [isPresent]);
+	children = (0, import_jsx_runtime.jsx)(PopChild, {
+		pop: mode === "popLayout",
+		isPresent,
+		anchorX,
+		anchorY,
+		root,
+		children
+	});
+	return (0, import_jsx_runtime.jsx)(PresenceContext.Provider, {
+		value: context,
+		children
+	});
+};
+function newChildrenMap() {
+	return /* @__PURE__ */ new Map();
+}
+//#endregion
 //#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/framer-motion@12.38.0_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/framer-motion/dist/es/components/AnimatePresence/use-presence.mjs
 /**
 * When a component is the child of `AnimatePresence`, it can use `usePresence`
@@ -46129,6 +46902,175 @@ function usePresence$1(subscribe = true) {
 	]);
 	return !isPresent && onExitComplete ? [false, safeToRemove] : [true];
 }
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/framer-motion@12.38.0_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/framer-motion/dist/es/components/AnimatePresence/utils.mjs
+var getChildKey = (child) => child.key || "";
+function onlyElements(children) {
+	const filtered = [];
+	import_react.Children.forEach(children, (child) => {
+		if ((0, import_react.isValidElement)(child)) filtered.push(child);
+	});
+	return filtered;
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/framer-motion@12.38.0_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/framer-motion/dist/es/components/AnimatePresence/index.mjs
+/**
+* `AnimatePresence` enables the animation of components that have been removed from the tree.
+*
+* When adding/removing more than a single child, every child **must** be given a unique `key` prop.
+*
+* Any `motion` components that have an `exit` property defined will animate out when removed from
+* the tree.
+*
+* ```jsx
+* import { motion, AnimatePresence } from 'framer-motion'
+*
+* export const Items = ({ items }) => (
+*   <AnimatePresence>
+*     {items.map(item => (
+*       <motion.div
+*         key={item.id}
+*         initial={{ opacity: 0 }}
+*         animate={{ opacity: 1 }}
+*         exit={{ opacity: 0 }}
+*       />
+*     ))}
+*   </AnimatePresence>
+* )
+* ```
+*
+* You can sequence exit animations throughout a tree using variants.
+*
+* If a child contains multiple `motion` components with `exit` props, it will only unmount the child
+* once all `motion` components have finished animating out. Likewise, any components using
+* `usePresence` all need to call `safeToRemove`.
+*
+* @public
+*/
+var AnimatePresence = ({ children, custom, initial = true, onExitComplete, presenceAffectsLayout = true, mode = "sync", propagate = false, anchorX = "left", anchorY = "top", root }) => {
+	const [isParentPresent, safeToRemove] = usePresence$1(propagate);
+	/**
+	* Filter any children that aren't ReactElements. We can only track components
+	* between renders with a props.key.
+	*/
+	const presentChildren = (0, import_react.useMemo)(() => onlyElements(children), [children]);
+	/**
+	* Track the keys of the currently rendered children. This is used to
+	* determine which children are exiting.
+	*/
+	const presentKeys = propagate && !isParentPresent ? [] : presentChildren.map(getChildKey);
+	/**
+	* If `initial={false}` we only want to pass this to components in the first render.
+	*/
+	const isInitialRender = (0, import_react.useRef)(true);
+	/**
+	* A ref containing the currently present children. When all exit animations
+	* are complete, we use this to re-render the component with the latest children
+	* *committed* rather than the latest children *rendered*.
+	*/
+	const pendingPresentChildren = (0, import_react.useRef)(presentChildren);
+	/**
+	* Track which exiting children have finished animating out.
+	*/
+	const exitComplete = useConstant(() => /* @__PURE__ */ new Map());
+	/**
+	* Track which components are currently processing exit to prevent duplicate processing.
+	*/
+	const exitingComponents = (0, import_react.useRef)(/* @__PURE__ */ new Set());
+	/**
+	* Save children to render as React state. To ensure this component is concurrent-safe,
+	* we check for exiting children via an effect.
+	*/
+	const [diffedChildren, setDiffedChildren] = (0, import_react.useState)(presentChildren);
+	const [renderedChildren, setRenderedChildren] = (0, import_react.useState)(presentChildren);
+	useIsomorphicLayoutEffect$1(() => {
+		isInitialRender.current = false;
+		pendingPresentChildren.current = presentChildren;
+		/**
+		* Update complete status of exiting children.
+		*/
+		for (let i = 0; i < renderedChildren.length; i++) {
+			const key = getChildKey(renderedChildren[i]);
+			if (!presentKeys.includes(key)) {
+				if (exitComplete.get(key) !== true) exitComplete.set(key, false);
+			} else {
+				exitComplete.delete(key);
+				exitingComponents.current.delete(key);
+			}
+		}
+	}, [
+		renderedChildren,
+		presentKeys.length,
+		presentKeys.join("-")
+	]);
+	const exitingChildren = [];
+	if (presentChildren !== diffedChildren) {
+		let nextChildren = [...presentChildren];
+		/**
+		* Loop through all the currently rendered components and decide which
+		* are exiting.
+		*/
+		for (let i = 0; i < renderedChildren.length; i++) {
+			const child = renderedChildren[i];
+			const key = getChildKey(child);
+			if (!presentKeys.includes(key)) {
+				nextChildren.splice(i, 0, child);
+				exitingChildren.push(child);
+			}
+		}
+		/**
+		* If we're in "wait" mode, and we have exiting children, we want to
+		* only render these until they've all exited.
+		*/
+		if (mode === "wait" && exitingChildren.length) nextChildren = exitingChildren;
+		setRenderedChildren(onlyElements(nextChildren));
+		setDiffedChildren(presentChildren);
+		/**
+		* Early return to ensure once we've set state with the latest diffed
+		* children, we can immediately re-render.
+		*/
+		return null;
+	}
+	/**
+	* If we've been provided a forceRender function by the LayoutGroupContext,
+	* we can use it to force a re-render amongst all surrounding components once
+	* all components have finished animating out.
+	*/
+	const { forceRender } = (0, import_react.useContext)(LayoutGroupContext);
+	return (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: renderedChildren.map((child) => {
+		const key = getChildKey(child);
+		const isPresent = propagate && !isParentPresent ? false : presentChildren === renderedChildren || presentKeys.includes(key);
+		const onExit = () => {
+			if (exitingComponents.current.has(key)) return;
+			if (exitComplete.has(key)) {
+				exitingComponents.current.add(key);
+				exitComplete.set(key, true);
+			} else return;
+			let isEveryExitComplete = true;
+			exitComplete.forEach((isExitComplete) => {
+				if (!isExitComplete) isEveryExitComplete = false;
+			});
+			if (isEveryExitComplete) {
+				forceRender?.();
+				setRenderedChildren(pendingPresentChildren.current);
+				propagate && safeToRemove?.();
+				onExitComplete && onExitComplete();
+			}
+		};
+		return (0, import_jsx_runtime.jsx)(PresenceChild, {
+			isPresent,
+			initial: !isInitialRender.current || initial ? void 0 : false,
+			custom,
+			presenceAffectsLayout,
+			mode,
+			root,
+			onExitComplete: isPresent ? void 0 : onExit,
+			anchorX,
+			anchorY,
+			children: child
+		}, key);
+	}) });
+};
 //#endregion
 //#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/framer-motion@12.38.0_react-dom@19.1.5_react@19.1.5__react@19.1.5/node_modules/framer-motion/dist/es/context/LazyContext.mjs
 var LazyContext = (0, import_react.createContext)({ strict: false });
@@ -48790,172 +49732,6 @@ var $e = (0, import_react.forwardRef)(function(e, t) {
 	}));
 });
 //#endregion
-//#region src/lib/ascension/config.ts
-/**
-* Ascension configuration — the single place to tune the experience.
-*
-* Every layer reads its behaviour from here; all derived values are pure
-* functions of `progress` (0..1) defined in `./scale.ts`.
-*/
-var ASCENSION_CONFIG = {
-	/** Market-cap range covered by the ascent. */
-	minMc: 0,
-	maxMc: 1e7,
-	/**
-	* Non-linear MC curve steepness. MC = max * (e^(k·p) − 1) / (e^k − 1).
-	* Higher values give more scroll distance to low market caps. 0 = linear.
-	* k = 5 keeps $0–$30K to roughly 7% of the track.
-	*/
-	scaleCurve: 5,
-	/** Wheel delta (px) needed to travel from $0 to $10M. */
-	totalScrollDistance: 9e3,
-	/** Touch swipe distance is multiplied by this before applying. */
-	touchMultiplier: 2.4,
-	/** Keyboard steps in progress units. */
-	arrowStep: .02,
-	pageStep: .1,
-	/**
-	* The single spring follower (progress chases target). Natural frequency in
-	* rad/s and damping ratio (<1 is underdamped). Wheel notches no longer step
-	* the target: they are released into it by an exponential drain (see
-	* `wheelDrainTime`), so this spring only ever sees a smoothly moving target.
-	* 10 / 0.8 glides, settles in about half a second with a barely visible
-	* overshoot, and gives a small elastic turn-around on reversal.
-	*/
-	springFrequency: 10,
-	springDamping: .8,
-	/**
-	* Longest frame step (s) the integrator will accept. A stalled frame slows
-	* the motion down instead of leaping a large distance in one frame.
-	*/
-	springMaxDt: 1 / 30,
-	/** Fixed integration sub-step (s) so the spring is frame-rate independent. */
-	springSubStep: 1 / 240,
-	/** Settle thresholds: progress distance and velocity (progress/s). */
-	springRestDelta: 1e-5,
-	springRestVelocity: 2e-4,
-	/** Largest wheel delta (px, after deltaMode scaling) applied per event. */
-	wheelMaxDelta: 220,
-	/**
-	* Wheel impulses accumulate in a pending pool (progress units) that drains
-	* into the target with this time constant (s). Consecutive clicky notches
-	* overlap in the pool, so motion is continuous at any notch rate.
-	*/
-	wheelDrainTime: .07,
-	/** Largest pending wheel pool (progress units), so a huge burst cannot launch the timeline. */
-	wheelMaxPending: .12,
-	/**
-	* Elastic overscroll at $0 / $10M (visual-only). Max display offset (px),
-	* rubber-band stiffness scale (px of pull for half-resistance), pull cap (px)
-	* and return-spring frequency (rad/s, critically damped).
-	*/
-	overscrollEnabled: true,
-	overscrollMaxPx: 72,
-	overscrollPullScale: 160,
-	overscrollMaxPull: 700,
-	overscrollFrequency: 13,
-	/** Middle-click autoscroll: dead zone (px), full-speed offset (px), top speed (progress/s). */
-	autoscrollDeadZone: 12,
-	autoscrollFullOffset: 220,
-	autoscrollMaxSpeed: .22,
-	/** Time constant (s) of the low-pass on the published scroll velocity. */
-	velocitySmoothing: .035,
-	/**
-	* Scroll blur. Speed is the timeline speed in px/s: no blur below the dead
-	* zone, a smoothstep ramp up to full blur at `blurFullSpeed`. The amount is
-	* low-passed (fast attack, slower release) so it eases out on slowdown.
-	*/
-	blurDeadZone: 20,
-	blurFullSpeed: 600,
-	blurAttackTime: .05,
-	blurReleaseTime: .14,
-	/** Vertical blur at full amount: timeline std-deviation, swimmer smear (px). */
-	timelineBlurPx: 10,
-	swimmerBlurPx: {
-		far: 16,
-		mid: 48
-	},
-	/** Layer 1: number of frames in the (future) image sequence / video. */
-	frameCount: 900,
-	/** Layer 2: timeline length expressed in viewport heights. */
-	trackViewports: 8,
-	/** Fixed reading point, as a fraction of viewport height from the top. */
-	readingPoint: .55,
-	/** Layer 3: foreground speed relative to the timeline (>1 = faster). */
-	parallaxMultiplier: 6,
-	/** Runtime-adjustable range for the parallax multiplier. */
-	parallaxMultiplierMin: 1,
-	parallaxMultiplierMax: 8,
-	/** Relative depth speeds applied on top of the multiplier (near/mid/far). */
-	parallaxDepthSpeeds: [
-		.6,
-		1,
-		1.5
-	],
-	/** Demo current market cap for the "JBBJ IS HERE" marker. DEMO DATA. */
-	demoCurrentMc: 42e4,
-	/** Demo historical all-time-high market cap for the rail segments. DEMO DATA. */
-	demoAthMc: 12e5
-};
-/** Market-cap rail segment colours: $0→current, current→ATH, ATH→$10M. */
-var TIMELINE_COLORS = {
-	hotPink: "#FF4F98",
-	mutedRose: "#AF5577",
-	creamWhite: "#FFF0F3",
-	/** Hot Pink at ~35% / ~60% alpha for the marker glow and ping. */
-	hotPinkGlow: "#FF4F9859",
-	hotPinkPing: "#FF4F9899",
-	/** Cream at 80% alpha for labels sitting on the muted-rose segment. */
-	creamSoft: "#FFF0F3CC"
-};
-var MAJOR_TICKS = [
-	0,
-	1e4,
-	25e3,
-	5e4,
-	1e5,
-	25e4,
-	5e5,
-	1e6,
-	25e5,
-	5e6,
-	75e5,
-	1e7
-];
-var MINOR_TICKS = [
-	5e3,
-	15e3,
-	2e4,
-	35e3,
-	4e4,
-	6e4,
-	7e4,
-	8e4,
-	9e4,
-	15e4,
-	2e5,
-	3e5,
-	35e4,
-	4e5,
-	6e5,
-	7e5,
-	8e5,
-	9e5,
-	15e5,
-	2e6,
-	3e6,
-	35e5,
-	4e6,
-	45e5,
-	6e6,
-	65e5,
-	7e6,
-	8e6,
-	85e5,
-	9e6,
-	95e5
-];
-//#endregion
 //#region src/lib/ascension/layoutMap.ts
 /**
 * The single market-cap ↔ track mapping.
@@ -49192,11 +49968,6 @@ function progressToTimelineOffset(progress, viewportHeight) {
 function progressVelocityToPxPerSec(velocity, viewportHeight) {
 	return velocity * trackLength(viewportHeight);
 }
-/** Normalised blur target (0..1) for a timeline speed: dead zone, then smoothstep. */
-function scrollBlurFromSpeed(speedPxPerSec) {
-	const t = clamp01$1((Math.abs(speedPxPerSec) - ASCENSION_CONFIG.blurDeadZone) / (ASCENSION_CONFIG.blurFullSpeed - ASCENSION_CONFIG.blurDeadZone));
-	return t * t * (3 - 2 * t);
-}
 /** Layer 3 distance travelled; always faster than the timeline. */
 function progressToParallaxOffset(progress, viewportHeight, multiplier = ASCENSION_CONFIG.parallaxMultiplier) {
 	return clamp01$1(progress) * trackLength(viewportHeight) * multiplier;
@@ -49240,6 +50011,8 @@ var useAscensionStore = create((set) => ({
 		px: 0
 	},
 	blurBoost: 1,
+	raceStarted: false,
+	setRaceStarted: (started) => set({ raceStarted: started }),
 	attractedCount: 0,
 	autoscroll: {
 		active: false,
@@ -49251,11 +50024,11 @@ var useAscensionStore = create((set) => ({
 	nudge: (delta) => set((s) => ({ target: clamp01$1(s.target + delta) })),
 	setTarget: (value) => set({ target: clamp01$1(value) }),
 	setProgress: (value) => set({ progress: clamp01$1(value) }),
-	advance: (progress, target, velocity = 0, blur = 0, overscroll = 0) => set({
+	advance: (progress, target, velocity = 0, _blur = 0, overscroll = 0) => set({
 		progress: clamp01$1(progress),
 		target: clamp01$1(target),
 		velocity,
-		blur,
+		blur: 0,
 		overscroll
 	}),
 	setParallaxMultiplier: (value) => set({ parallaxMultiplier: Math.min(Math.max(value, ASCENSION_CONFIG.parallaxMultiplierMin), ASCENSION_CONFIG.parallaxMultiplierMax) }),
@@ -49364,7 +50137,8 @@ function markImageReady(img, key) {
 *
 * This is a drop-in `FrameRenderer` so the future video swap stays a one-line
 * change in `./index.ts`. It accepts the shared frame contract but draws a
-* still frame — no scroll-driven motion — and never transforms the layer root.
+* still frame and never transforms its own root: the vertical, progress-driven
+* motion (seamless mirrored tiling) lives in `BackgroundLayer`.
 */
 function ImageRenderer(_props) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -49388,14 +50162,20 @@ function ImageRenderer(_props) {
 var ACTIVE_RENDERER = ImageRenderer;
 //#endregion
 //#region src/components/ascension/BackgroundLayer.tsx
-/** One viewport-sized copy of the artwork; side copies are mirrored so seams match. */
-function Tile({ progress, frame, style, testId }) {
+/**
+* Layer 1 — fixed full-screen aquarium background. It is completely static
+* relative to the viewport: a single cover-fit copy of the artwork (rendered by
+* the active renderer) with no scroll, scene-offset, drawer or overscroll
+* transform, no tiling or mirroring, and no vignette. One uniform scrim keeps
+* cream text legible without darkening the edges.
+*/
+function BackgroundLayer({ frame }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"data-testid": testId,
-		className: "absolute inset-y-0 overflow-clip",
-		style,
+		"data-testid": "layer-background",
+		"data-ocid": "layer.background.section",
+		className: "pointer-events-none fixed inset-0 z-0 overflow-clip bg-ascension",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ACTIVE_RENDERER, {
-			progress,
+			progress: frame / (ASCENSION_CONFIG.frameCount - 1),
 			frame,
 			frameCount: ASCENSION_CONFIG.frameCount
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -49404,80 +50184,5889 @@ function Tile({ progress, frame, style, testId }) {
 		})]
 	});
 }
+//#endregion
+//#region src/lib/debug/visualSettings.ts
+/** Bumped when defaults change so payloads saved under older defaults are ignored. */
+var VISUAL_STORAGE_KEY = "jbbj.visualSettings.v2";
+/** Pre-approved-defaults storage keys: never read, removed on load and reset. */
+var LEGACY_STORAGE_KEYS = ["jbbj.visualSettings.v1"];
+var VISUAL_DEFAULTS = {
+	chartLineWidth: 4,
+	chartGlowIntensity: 1,
+	timelineLineWidth: 4,
+	timelineTickThickness: 2,
+	timelineMarkerScale: 1,
+	timelineLabelScale: 1,
+	timelineCurrentMarkerScale: 1,
+	logoHoverEnabled: true,
+	logoCrossfadeMs: 0,
+	challengeCardScale: 1,
+	challengeCardSpacing: 60,
+	challengeConnectorLength: 100,
+	challengeCardParallax: .12,
+	livingLogoEnabled: true,
+	livingLogoIntensity: 1,
+	meterThickness: 6,
+	meterHandleSize: 16,
+	meterOpacity: .9,
+	meterUnfilledOpacity: .2
+};
+var VISUAL_SETTING_LIMITS = {
+	chartLineWidth: {
+		min: .5,
+		max: 8,
+		step: .25
+	},
+	chartGlowIntensity: {
+		min: 0,
+		max: 3,
+		step: .05
+	},
+	timelineLineWidth: {
+		min: 1,
+		max: 8,
+		step: .5
+	},
+	timelineTickThickness: {
+		min: 1,
+		max: 6,
+		step: .5
+	},
+	timelineMarkerScale: {
+		min: .5,
+		max: 3,
+		step: .05
+	},
+	timelineLabelScale: {
+		min: .6,
+		max: 2.5,
+		step: .05
+	},
+	timelineCurrentMarkerScale: {
+		min: .5,
+		max: 3,
+		step: .05
+	},
+	logoCrossfadeMs: {
+		min: 0,
+		max: 1e3,
+		step: 25
+	},
+	challengeCardScale: {
+		min: .6,
+		max: 1.6,
+		step: .05
+	},
+	challengeCardSpacing: {
+		min: 0,
+		max: 200,
+		step: 4
+	},
+	challengeConnectorLength: {
+		min: 8,
+		max: 240,
+		step: 4
+	},
+	challengeCardParallax: {
+		min: 0,
+		max: .4,
+		step: .01
+	},
+	livingLogoIntensity: {
+		min: 0,
+		max: 2,
+		step: .05
+	},
+	meterThickness: {
+		min: 3,
+		max: 16,
+		step: 1
+	},
+	meterHandleSize: {
+		min: 10,
+		max: 36,
+		step: 1
+	},
+	meterOpacity: {
+		min: .2,
+		max: 1,
+		step: .05
+	},
+	meterUnfilledOpacity: {
+		min: 0,
+		max: 1,
+		step: .05
+	}
+};
+var NUMERIC_KEYS = Object.keys(VISUAL_SETTING_LIMITS);
+/** Clamp to range and snap to the step grid (anchored at min); non-finite falls back. */
+function normalizeNumber(key, value) {
+	const { min, max, step } = VISUAL_SETTING_LIMITS[key];
+	if (typeof value !== "number" || !Number.isFinite(value)) return VISUAL_DEFAULTS[key];
+	const snapped = min + Math.round((Math.min(Math.max(value, min), max) - min) / step) * step;
+	return Number(Math.min(Math.max(snapped, min), max).toFixed(6));
+}
+function normalizeValue(key, value) {
+	if (key === "logoHoverEnabled" || key === "livingLogoEnabled") return typeof value === "boolean" ? value : VISUAL_DEFAULTS[key];
+	return normalizeNumber(key, value);
+}
+function getStorage$1() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function clearLegacy() {
+	try {
+		for (const key of LEGACY_STORAGE_KEYS) getStorage$1()?.removeItem(key);
+	} catch {}
+}
+function loadSettings() {
+	const settings = { ...VISUAL_DEFAULTS };
+	clearLegacy();
+	try {
+		const raw = getStorage$1()?.getItem(VISUAL_STORAGE_KEY);
+		if (!raw) return settings;
+		const parsed = JSON.parse(raw);
+		if (typeof parsed !== "object" || parsed === null) return settings;
+		const record = parsed;
+		for (const key of NUMERIC_KEYS) if (key in record) settings[key] = normalizeNumber(key, record[key]);
+		if ("logoHoverEnabled" in record) settings.logoHoverEnabled = normalizeValue("logoHoverEnabled", record.logoHoverEnabled);
+		if ("livingLogoEnabled" in record) settings.livingLogoEnabled = normalizeValue("livingLogoEnabled", record.livingLogoEnabled);
+	} catch {
+		return { ...VISUAL_DEFAULTS };
+	}
+	return settings;
+}
+function pickSettings(state) {
+	return {
+		chartLineWidth: state.chartLineWidth,
+		chartGlowIntensity: state.chartGlowIntensity,
+		timelineLineWidth: state.timelineLineWidth,
+		timelineTickThickness: state.timelineTickThickness,
+		timelineMarkerScale: state.timelineMarkerScale,
+		timelineLabelScale: state.timelineLabelScale,
+		timelineCurrentMarkerScale: state.timelineCurrentMarkerScale,
+		logoHoverEnabled: state.logoHoverEnabled,
+		logoCrossfadeMs: state.logoCrossfadeMs,
+		challengeCardScale: state.challengeCardScale,
+		challengeCardSpacing: state.challengeCardSpacing,
+		challengeConnectorLength: state.challengeConnectorLength,
+		challengeCardParallax: state.challengeCardParallax,
+		livingLogoEnabled: state.livingLogoEnabled,
+		livingLogoIntensity: state.livingLogoIntensity,
+		meterThickness: state.meterThickness,
+		meterHandleSize: state.meterHandleSize,
+		meterOpacity: state.meterOpacity,
+		meterUnfilledOpacity: state.meterUnfilledOpacity
+	};
+}
+function persist$1(settings) {
+	try {
+		getStorage$1()?.setItem(VISUAL_STORAGE_KEY, JSON.stringify(settings));
+	} catch {}
+}
+function clearPersisted() {
+	try {
+		getStorage$1()?.removeItem(VISUAL_STORAGE_KEY);
+		for (const key of LEGACY_STORAGE_KEYS) getStorage$1()?.removeItem(key);
+	} catch {}
+}
+/** Selector-friendly: useVisualSettings((s) => s.chartLineWidth). */
+var useVisualSettings = create((set, get) => ({
+	...loadSettings(),
+	setSetting: (key, value) => {
+		set({ [key]: normalizeValue(key, value) });
+		persist$1(pickSettings(get()));
+	},
+	reset: () => {
+		set({ ...VISUAL_DEFAULTS });
+		clearPersisted();
+	}
+}));
+function setVisualSetting(key, value) {
+	useVisualSettings.getState().setSetting(key, value);
+}
+function resetVisualSettings() {
+	useVisualSettings.getState().reset();
+}
+//#endregion
+//#region src/lib/race/config.ts
+var RACE_STORAGE_KEY = "jbbj.raceSettings.v1";
+var RACE_PB_STORAGE_KEY = "jbbj.race.pb.v1";
+var RACE_DEFAULTS = {
+	raceDurationSec: 65,
+	acceleration: 1,
+	steeringSensitivity: 1,
+	drag: 1,
+	boostStrength: .5,
+	boostRegen: .08,
+	boostDrain: .28,
+	obstacleDensity: 1
+};
+var RACE_SETTING_LIMITS = {
+	raceDurationSec: {
+		min: 30,
+		max: 180,
+		step: 1
+	},
+	acceleration: {
+		min: .4,
+		max: 3,
+		step: .05
+	},
+	steeringSensitivity: {
+		min: .4,
+		max: 2.5,
+		step: .05
+	},
+	drag: {
+		min: .4,
+		max: 2.5,
+		step: .05
+	},
+	boostStrength: {
+		min: .1,
+		max: 1.5,
+		step: .05
+	},
+	boostRegen: {
+		min: .02,
+		max: .6,
+		step: .01
+	},
+	boostDrain: {
+		min: .05,
+		max: 1,
+		step: .01
+	},
+	obstacleDensity: {
+		min: 0,
+		max: 2,
+		step: .1
+	}
+};
+//#endregion
+//#region src/lib/race/raceSettings.ts
+var KEYS = Object.keys(RACE_DEFAULTS);
+/** Clamp to range and snap to the step grid (anchored at min). */
+function normalize(key, value) {
+	const { min, max, step } = RACE_SETTING_LIMITS[key];
+	if (typeof value !== "number" || !Number.isFinite(value)) return RACE_DEFAULTS[key];
+	const snapped = min + Math.round((Math.min(Math.max(value, min), max) - min) / step) * step;
+	return Number(Math.min(Math.max(snapped, min), max).toFixed(6));
+}
+function getStorage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function load() {
+	const settings = { ...RACE_DEFAULTS };
+	try {
+		const raw = getStorage()?.getItem(RACE_STORAGE_KEY);
+		if (!raw) return settings;
+		const parsed = JSON.parse(raw);
+		if (typeof parsed !== "object" || parsed === null) return settings;
+		const record = parsed;
+		for (const key of KEYS) if (key in record) settings[key] = normalize(key, record[key]);
+	} catch {
+		return { ...RACE_DEFAULTS };
+	}
+	return settings;
+}
+function pick(state) {
+	const out = { ...RACE_DEFAULTS };
+	for (const key of KEYS) out[key] = state[key];
+	return out;
+}
+function persist(settings) {
+	try {
+		getStorage()?.setItem(RACE_STORAGE_KEY, JSON.stringify(settings));
+	} catch {}
+}
+/** Selector-friendly: useRaceSettings((s) => s.drag). */
+var useRaceSettings = create((set, get) => ({
+	...load(),
+	setSetting: (key, value) => {
+		set({ [key]: normalize(key, value) });
+		persist(pick(get()));
+	},
+	reset: () => {
+		set({ ...RACE_DEFAULTS });
+		try {
+			getStorage()?.removeItem(RACE_STORAGE_KEY);
+		} catch {}
+	}
+}));
+function setRaceSetting(key, value) {
+	useRaceSettings.getState().setSetting(key, value);
+}
+function resetRaceSettings() {
+	useRaceSettings.getState().reset();
+}
+//#endregion
+//#region src/lib/race/raceStore.ts
 /**
-* Layer 1 — fixed full-screen background. It never moves vertically; only its
-* frame changes. The chat drawer and the spatial sections slide it sideways by
-* a small depth factor. The artwork keeps its viewport size (never stretched):
-* the wrapper extends past both edges and mirrored copies fill the strips.
+* Imperative per-frame state for renderers (read in rAF; no React updates).
+* Written by useRaceLoop. `x`/`y` are the racer on the track (y includes the
+* surge lead); `camera` is the progress written to the ascension store.
 */
-function BackgroundLayer({ progress, frame }) {
-	const shiftRef = (0, import_react.useRef)(null);
-	const overscan = useSceneOverscan(SCENE_DEPTH.background);
-	useSceneOffset(shiftRef, SCENE_DEPTH.background);
+var raceFrame = {
+	x: 0,
+	y: 0,
+	vx: 0,
+	heading: 0,
+	/** Forward speed relative to par cruise speed. */
+	speed: 0,
+	camera: 0,
+	/** Race time in seconds (fixed-step clock, 0 until GO). */
+	time: 0,
+	boosting: false,
+	invulnerable: false,
+	/** performance.now() of the last hit; 0 when none this run. */
+	hitAt: 0,
+	hits: 0,
+	/**
+	* Half-width of the play field in x units: (viewportWidth / 2) / unit.
+	* Written by RaceLayer on mount, resize and orientation change; it is a
+	* viewport property, so resetRaceFrame leaves it alone.
+	*/
+	halfWidth: 1,
+	/**
+	* The track the current run is simulated on (fixed at run start, so a
+	* settings change mid-run cannot desync renderers). Null before the first run.
+	*/
+	track: null
+};
+function resetRaceFrame() {
+	raceFrame.x = 0;
+	raceFrame.y = 0;
+	raceFrame.vx = 0;
+	raceFrame.heading = 0;
+	raceFrame.speed = 0;
+	raceFrame.camera = 0;
+	raceFrame.time = 0;
+	raceFrame.boosting = false;
+	raceFrame.invulnerable = false;
+	raceFrame.hitAt = 0;
+	raceFrame.hits = 0;
+}
+var IDLE_INPUT = {
+	up: false,
+	down: false,
+	left: false,
+	right: false,
+	boost: false,
+	touchX: 0,
+	touchY: 0,
+	touchBoost: false
+};
+var IDLE_HUD = {
+	elapsed: 0,
+	progress: 0,
+	boost: 1,
+	boostActive: false,
+	speed: 0,
+	invulnerable: false
+};
+function readPersonalBest() {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(RACE_PB_STORAGE_KEY);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw);
+		const value = typeof parsed === "number" ? parsed : typeof parsed === "object" && parsed !== null ? parsed.timeSec : null;
+		return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+	} catch {
+		return null;
+	}
+}
+function writePersonalBest(timeSec) {
+	try {
+		localStorage.setItem(RACE_PB_STORAGE_KEY, JSON.stringify({ timeSec }));
+	} catch {}
+}
+var useRaceStore = create((set, get) => ({
+	...IDLE_HUD,
+	status: "idle",
+	paused: false,
+	runId: 0,
+	countdown: 3,
+	hits: 0,
+	lastHitAt: 0,
+	finishTime: null,
+	personalBest: readPersonalBest(),
+	isNewPersonalBest: false,
+	input: { ...IDLE_INPUT },
+	startRace: () => {
+		resetRaceFrame();
+		set((s) => ({
+			...IDLE_HUD,
+			status: "countdown",
+			paused: false,
+			runId: s.runId + 1,
+			countdown: 3,
+			hits: 0,
+			lastHitAt: 0,
+			finishTime: null,
+			isNewPersonalBest: false
+		}));
+	},
+	setPaused: (paused) => {
+		const s = get();
+		if (s.paused === paused) return;
+		if (paused) {
+			if (!isRaceActive(s.status)) return;
+			set({
+				paused: true,
+				input: { ...IDLE_INPUT }
+			});
+		} else set({ paused: false });
+	},
+	restartRace: () => get().startRace(),
+	exitRace: () => {
+		resetRaceFrame();
+		set({
+			...IDLE_HUD,
+			status: "idle",
+			paused: false,
+			countdown: 3,
+			hits: 0,
+			lastHitAt: 0,
+			finishTime: null,
+			isNewPersonalBest: false,
+			input: { ...IDLE_INPUT }
+		});
+	},
+	finish: (time) => {
+		if (get().status !== "racing") return;
+		const best = get().personalBest;
+		const isNew = best === null || time < best;
+		if (isNew) writePersonalBest(time);
+		set({
+			status: "finished",
+			paused: false,
+			finishTime: time,
+			elapsed: time,
+			progress: 1,
+			boostActive: false,
+			personalBest: isNew ? time : best,
+			isNewPersonalBest: isNew,
+			input: { ...IDLE_INPUT }
+		});
+	},
+	setCountdown: (value) => {
+		if (get().status === "countdown" && get().countdown !== value) set({ countdown: value });
+	},
+	beginRacing: () => {
+		if (get().status === "countdown") set({
+			status: "racing",
+			countdown: 0
+		});
+	},
+	publishHud: (values) => {
+		if (get().status === "racing") set(values);
+	},
+	registerHit: (hits, at) => set({
+		hits,
+		lastHitAt: at
+	}),
+	setKey: (key, pressed) => {
+		const input = get().input;
+		if (input[key] === pressed) return;
+		set({ input: {
+			...input,
+			[key]: pressed
+		} });
+	},
+	setTouchVector: (x, y) => {
+		const input = get().input;
+		const cx = Math.max(-1, Math.min(1, x));
+		const cy = Math.max(-1, Math.min(1, y));
+		if (input.touchX === cx && input.touchY === cy) return;
+		set({ input: {
+			...input,
+			touchX: cx,
+			touchY: cy
+		} });
+	},
+	setTouchBoost: (pressed) => {
+		const input = get().input;
+		if (input.touchBoost === pressed) return;
+		set({ input: {
+			...input,
+			touchBoost: pressed
+		} });
+	},
+	resetInput: () => {
+		const input = get().input;
+		if (!(!input.up && !input.down && !input.left && !input.right && !input.boost && input.touchX === 0 && input.touchY === 0 && !input.touchBoost)) set({ input: { ...IDLE_INPUT } });
+	}
+}));
+function isRaceActive(status) {
+	return status === "countdown" || status === "racing";
+}
+//#endregion
+//#region src/lib/sperm/spermSettings.ts
+var clampRange = (value, min, max) => Number.isFinite(value) ? Math.min(Math.max(value, min), max) : min;
+var SPERM_SETTING_LIMITS = {
+	densityMultiplier: [.1, 2],
+	population: [0, 2],
+	swimSpeed: [0, 3],
+	sizeScale: [.4, 2.5],
+	parallaxStrength: [0, 2]
+};
+var defaults = () => ({
+	densityMultiplier: 1,
+	populations: {
+		far: 1,
+		mid: .7
+	},
+	swimSpeed: .6,
+	sizeScale: 1,
+	parallaxStrength: 1,
+	paused: false
+});
+var useSpermSettings = create((set) => ({
+	...defaults(),
+	visibleCount: {
+		far: 0,
+		mid: 0,
+		total: 0
+	},
+	fps: 0,
+	setDensityMultiplier: (value) => set({ densityMultiplier: clampRange(value, ...SPERM_SETTING_LIMITS.densityMultiplier) }),
+	setPopulation: (layer, value) => set((s) => ({ populations: {
+		...s.populations,
+		[layer]: clampRange(value, ...SPERM_SETTING_LIMITS.population)
+	} })),
+	setSwimSpeed: (value) => set({ swimSpeed: clampRange(value, ...SPERM_SETTING_LIMITS.swimSpeed) }),
+	setSizeScale: (value) => set({ sizeScale: clampRange(value, ...SPERM_SETTING_LIMITS.sizeScale) }),
+	setParallaxStrength: (value) => set({ parallaxStrength: clampRange(value, ...SPERM_SETTING_LIMITS.parallaxStrength) }),
+	setPaused: (value) => set({ paused: value }),
+	togglePaused: () => set((s) => ({ paused: !s.paused })),
+	setReadouts: (visibleCount, fps) => set({
+		visibleCount: {
+			far: visibleCount.far,
+			mid: visibleCount.mid,
+			total: visibleCount.total
+		},
+		fps
+	}),
+	reset: () => set(defaults())
+}));
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/clsx@2.1.1/node_modules/clsx/dist/clsx.mjs
+function r(e) {
+	var t, f, n = "";
+	if ("string" == typeof e || "number" == typeof e) n += e;
+	else if ("object" == typeof e) if (Array.isArray(e)) {
+		var o = e.length;
+		for (t = 0; t < o; t++) e[t] && (f = r(e[t])) && (n && (n += " "), n += f);
+	} else for (f in e) e[f] && (n && (n += " "), n += f);
+	return n;
+}
+function clsx() {
+	for (var e, t, f = 0, n = "", o = arguments.length; f < o; f++) (e = arguments[f]) && (t = r(e)) && (n && (n += " "), n += t);
+	return n;
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/tailwind-merge@2.6.1/node_modules/tailwind-merge/dist/bundle-mjs.mjs
+var CLASS_PART_SEPARATOR = "-";
+var createClassGroupUtils = (config) => {
+	const classMap = createClassMap(config);
+	const { conflictingClassGroups, conflictingClassGroupModifiers } = config;
+	const getClassGroupId = (className) => {
+		const classParts = className.split(CLASS_PART_SEPARATOR);
+		if (classParts[0] === "" && classParts.length !== 1) classParts.shift();
+		return getGroupRecursive(classParts, classMap) || getGroupIdForArbitraryProperty(className);
+	};
+	const getConflictingClassGroupIds = (classGroupId, hasPostfixModifier) => {
+		const conflicts = conflictingClassGroups[classGroupId] || [];
+		if (hasPostfixModifier && conflictingClassGroupModifiers[classGroupId]) return [...conflicts, ...conflictingClassGroupModifiers[classGroupId]];
+		return conflicts;
+	};
+	return {
+		getClassGroupId,
+		getConflictingClassGroupIds
+	};
+};
+var getGroupRecursive = (classParts, classPartObject) => {
+	if (classParts.length === 0) return classPartObject.classGroupId;
+	const currentClassPart = classParts[0];
+	const nextClassPartObject = classPartObject.nextPart.get(currentClassPart);
+	const classGroupFromNextClassPart = nextClassPartObject ? getGroupRecursive(classParts.slice(1), nextClassPartObject) : void 0;
+	if (classGroupFromNextClassPart) return classGroupFromNextClassPart;
+	if (classPartObject.validators.length === 0) return;
+	const classRest = classParts.join(CLASS_PART_SEPARATOR);
+	return classPartObject.validators.find(({ validator }) => validator(classRest))?.classGroupId;
+};
+var arbitraryPropertyRegex = /^\[(.+)\]$/;
+var getGroupIdForArbitraryProperty = (className) => {
+	if (arbitraryPropertyRegex.test(className)) {
+		const arbitraryPropertyClassName = arbitraryPropertyRegex.exec(className)[1];
+		const property = arbitraryPropertyClassName?.substring(0, arbitraryPropertyClassName.indexOf(":"));
+		if (property) return "arbitrary.." + property;
+	}
+};
+/**
+* Exported for testing only
+*/
+var createClassMap = (config) => {
+	const { theme, prefix } = config;
+	const classMap = {
+		nextPart: /* @__PURE__ */ new Map(),
+		validators: []
+	};
+	getPrefixedClassGroupEntries(Object.entries(config.classGroups), prefix).forEach(([classGroupId, classGroup]) => {
+		processClassesRecursively(classGroup, classMap, classGroupId, theme);
+	});
+	return classMap;
+};
+var processClassesRecursively = (classGroup, classPartObject, classGroupId, theme) => {
+	classGroup.forEach((classDefinition) => {
+		if (typeof classDefinition === "string") {
+			const classPartObjectToEdit = classDefinition === "" ? classPartObject : getPart(classPartObject, classDefinition);
+			classPartObjectToEdit.classGroupId = classGroupId;
+			return;
+		}
+		if (typeof classDefinition === "function") {
+			if (isThemeGetter(classDefinition)) {
+				processClassesRecursively(classDefinition(theme), classPartObject, classGroupId, theme);
+				return;
+			}
+			classPartObject.validators.push({
+				validator: classDefinition,
+				classGroupId
+			});
+			return;
+		}
+		Object.entries(classDefinition).forEach(([key, classGroup]) => {
+			processClassesRecursively(classGroup, getPart(classPartObject, key), classGroupId, theme);
+		});
+	});
+};
+var getPart = (classPartObject, path) => {
+	let currentClassPartObject = classPartObject;
+	path.split(CLASS_PART_SEPARATOR).forEach((pathPart) => {
+		if (!currentClassPartObject.nextPart.has(pathPart)) currentClassPartObject.nextPart.set(pathPart, {
+			nextPart: /* @__PURE__ */ new Map(),
+			validators: []
+		});
+		currentClassPartObject = currentClassPartObject.nextPart.get(pathPart);
+	});
+	return currentClassPartObject;
+};
+var isThemeGetter = (func) => func.isThemeGetter;
+var getPrefixedClassGroupEntries = (classGroupEntries, prefix) => {
+	if (!prefix) return classGroupEntries;
+	return classGroupEntries.map(([classGroupId, classGroup]) => {
+		return [classGroupId, classGroup.map((classDefinition) => {
+			if (typeof classDefinition === "string") return prefix + classDefinition;
+			if (typeof classDefinition === "object") return Object.fromEntries(Object.entries(classDefinition).map(([key, value]) => [prefix + key, value]));
+			return classDefinition;
+		})];
+	});
+};
+var createLruCache = (maxCacheSize) => {
+	if (maxCacheSize < 1) return {
+		get: () => void 0,
+		set: () => {}
+	};
+	let cacheSize = 0;
+	let cache = /* @__PURE__ */ new Map();
+	let previousCache = /* @__PURE__ */ new Map();
+	const update = (key, value) => {
+		cache.set(key, value);
+		cacheSize++;
+		if (cacheSize > maxCacheSize) {
+			cacheSize = 0;
+			previousCache = cache;
+			cache = /* @__PURE__ */ new Map();
+		}
+	};
+	return {
+		get(key) {
+			let value = cache.get(key);
+			if (value !== void 0) return value;
+			if ((value = previousCache.get(key)) !== void 0) {
+				update(key, value);
+				return value;
+			}
+		},
+		set(key, value) {
+			if (cache.has(key)) cache.set(key, value);
+			else update(key, value);
+		}
+	};
+};
+var IMPORTANT_MODIFIER = "!";
+var createParseClassName = (config) => {
+	const { separator, experimentalParseClassName } = config;
+	const isSeparatorSingleCharacter = separator.length === 1;
+	const firstSeparatorCharacter = separator[0];
+	const separatorLength = separator.length;
+	const parseClassName = (className) => {
+		const modifiers = [];
+		let bracketDepth = 0;
+		let modifierStart = 0;
+		let postfixModifierPosition;
+		for (let index = 0; index < className.length; index++) {
+			let currentCharacter = className[index];
+			if (bracketDepth === 0) {
+				if (currentCharacter === firstSeparatorCharacter && (isSeparatorSingleCharacter || className.slice(index, index + separatorLength) === separator)) {
+					modifiers.push(className.slice(modifierStart, index));
+					modifierStart = index + separatorLength;
+					continue;
+				}
+				if (currentCharacter === "/") {
+					postfixModifierPosition = index;
+					continue;
+				}
+			}
+			if (currentCharacter === "[") bracketDepth++;
+			else if (currentCharacter === "]") bracketDepth--;
+		}
+		const baseClassNameWithImportantModifier = modifiers.length === 0 ? className : className.substring(modifierStart);
+		const hasImportantModifier = baseClassNameWithImportantModifier.startsWith(IMPORTANT_MODIFIER);
+		return {
+			modifiers,
+			hasImportantModifier,
+			baseClassName: hasImportantModifier ? baseClassNameWithImportantModifier.substring(1) : baseClassNameWithImportantModifier,
+			maybePostfixModifierPosition: postfixModifierPosition && postfixModifierPosition > modifierStart ? postfixModifierPosition - modifierStart : void 0
+		};
+	};
+	if (experimentalParseClassName) return (className) => experimentalParseClassName({
+		className,
+		parseClassName
+	});
+	return parseClassName;
+};
+/**
+* Sorts modifiers according to following schema:
+* - Predefined modifiers are sorted alphabetically
+* - When an arbitrary variant appears, it must be preserved which modifiers are before and after it
+*/
+var sortModifiers = (modifiers) => {
+	if (modifiers.length <= 1) return modifiers;
+	const sortedModifiers = [];
+	let unsortedModifiers = [];
+	modifiers.forEach((modifier) => {
+		if (modifier[0] === "[") {
+			sortedModifiers.push(...unsortedModifiers.sort(), modifier);
+			unsortedModifiers = [];
+		} else unsortedModifiers.push(modifier);
+	});
+	sortedModifiers.push(...unsortedModifiers.sort());
+	return sortedModifiers;
+};
+var createConfigUtils = (config) => ({
+	cache: createLruCache(config.cacheSize),
+	parseClassName: createParseClassName(config),
+	...createClassGroupUtils(config)
+});
+var SPLIT_CLASSES_REGEX = /\s+/;
+var mergeClassList = (classList, configUtils) => {
+	const { parseClassName, getClassGroupId, getConflictingClassGroupIds } = configUtils;
+	/**
+	* Set of classGroupIds in following format:
+	* `{importantModifier}{variantModifiers}{classGroupId}`
+	* @example 'float'
+	* @example 'hover:focus:bg-color'
+	* @example 'md:!pr'
+	*/
+	const classGroupsInConflict = [];
+	const classNames = classList.trim().split(SPLIT_CLASSES_REGEX);
+	let result = "";
+	for (let index = classNames.length - 1; index >= 0; index -= 1) {
+		const originalClassName = classNames[index];
+		const { modifiers, hasImportantModifier, baseClassName, maybePostfixModifierPosition } = parseClassName(originalClassName);
+		let hasPostfixModifier = Boolean(maybePostfixModifierPosition);
+		let classGroupId = getClassGroupId(hasPostfixModifier ? baseClassName.substring(0, maybePostfixModifierPosition) : baseClassName);
+		if (!classGroupId) {
+			if (!hasPostfixModifier) {
+				result = originalClassName + (result.length > 0 ? " " + result : result);
+				continue;
+			}
+			classGroupId = getClassGroupId(baseClassName);
+			if (!classGroupId) {
+				result = originalClassName + (result.length > 0 ? " " + result : result);
+				continue;
+			}
+			hasPostfixModifier = false;
+		}
+		const variantModifier = sortModifiers(modifiers).join(":");
+		const modifierId = hasImportantModifier ? variantModifier + IMPORTANT_MODIFIER : variantModifier;
+		const classId = modifierId + classGroupId;
+		if (classGroupsInConflict.includes(classId)) continue;
+		classGroupsInConflict.push(classId);
+		const conflictGroups = getConflictingClassGroupIds(classGroupId, hasPostfixModifier);
+		for (let i = 0; i < conflictGroups.length; ++i) {
+			const group = conflictGroups[i];
+			classGroupsInConflict.push(modifierId + group);
+		}
+		result = originalClassName + (result.length > 0 ? " " + result : result);
+	}
+	return result;
+};
+/**
+* The code in this file is copied from https://github.com/lukeed/clsx and modified to suit the needs of tailwind-merge better.
+*
+* Specifically:
+* - Runtime code from https://github.com/lukeed/clsx/blob/v1.2.1/src/index.js
+* - TypeScript types from https://github.com/lukeed/clsx/blob/v1.2.1/clsx.d.ts
+*
+* Original code has MIT license: Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
+*/
+function twJoin() {
+	let index = 0;
+	let argument;
+	let resolvedValue;
+	let string = "";
+	while (index < arguments.length) if (argument = arguments[index++]) {
+		if (resolvedValue = toValue(argument)) {
+			string && (string += " ");
+			string += resolvedValue;
+		}
+	}
+	return string;
+}
+var toValue = (mix) => {
+	if (typeof mix === "string") return mix;
+	let resolvedValue;
+	let string = "";
+	for (let k = 0; k < mix.length; k++) if (mix[k]) {
+		if (resolvedValue = toValue(mix[k])) {
+			string && (string += " ");
+			string += resolvedValue;
+		}
+	}
+	return string;
+};
+function createTailwindMerge(createConfigFirst, ...createConfigRest) {
+	let configUtils;
+	let cacheGet;
+	let cacheSet;
+	let functionToCall = initTailwindMerge;
+	function initTailwindMerge(classList) {
+		configUtils = createConfigUtils(createConfigRest.reduce((previousConfig, createConfigCurrent) => createConfigCurrent(previousConfig), createConfigFirst()));
+		cacheGet = configUtils.cache.get;
+		cacheSet = configUtils.cache.set;
+		functionToCall = tailwindMerge;
+		return tailwindMerge(classList);
+	}
+	function tailwindMerge(classList) {
+		const cachedResult = cacheGet(classList);
+		if (cachedResult) return cachedResult;
+		const result = mergeClassList(classList, configUtils);
+		cacheSet(classList, result);
+		return result;
+	}
+	return function callTailwindMerge() {
+		return functionToCall(twJoin.apply(null, arguments));
+	};
+}
+var fromTheme = (key) => {
+	const themeGetter = (theme) => theme[key] || [];
+	themeGetter.isThemeGetter = true;
+	return themeGetter;
+};
+var arbitraryValueRegex = /^\[(?:([a-z-]+):)?(.+)\]$/i;
+var fractionRegex = /^\d+\/\d+$/;
+var stringLengths = /*#__PURE__*/ new Set([
+	"px",
+	"full",
+	"screen"
+]);
+var tshirtUnitRegex = /^(\d+(\.\d+)?)?(xs|sm|md|lg|xl)$/;
+var lengthUnitRegex = /\d+(%|px|r?em|[sdl]?v([hwib]|min|max)|pt|pc|in|cm|mm|cap|ch|ex|r?lh|cq(w|h|i|b|min|max))|\b(calc|min|max|clamp)\(.+\)|^0$/;
+var colorFunctionRegex = /^(rgba?|hsla?|hwb|(ok)?(lab|lch)|color-mix)\(.+\)$/;
+var shadowRegex = /^(inset_)?-?((\d+)?\.?(\d+)[a-z]+|0)_-?((\d+)?\.?(\d+)[a-z]+|0)/;
+var imageRegex = /^(url|image|image-set|cross-fade|element|(repeating-)?(linear|radial|conic)-gradient)\(.+\)$/;
+var isLength = (value) => isNumber$1(value) || stringLengths.has(value) || fractionRegex.test(value);
+var isArbitraryLength = (value) => getIsArbitraryValue(value, "length", isLengthOnly);
+var isNumber$1 = (value) => Boolean(value) && !Number.isNaN(Number(value));
+var isArbitraryNumber = (value) => getIsArbitraryValue(value, "number", isNumber$1);
+var isInteger = (value) => Boolean(value) && Number.isInteger(Number(value));
+var isPercent = (value) => value.endsWith("%") && isNumber$1(value.slice(0, -1));
+var isArbitraryValue = (value) => arbitraryValueRegex.test(value);
+var isTshirtSize = (value) => tshirtUnitRegex.test(value);
+var sizeLabels = /*#__PURE__*/ new Set([
+	"length",
+	"size",
+	"percentage"
+]);
+var isArbitrarySize = (value) => getIsArbitraryValue(value, sizeLabels, isNever);
+var isArbitraryPosition = (value) => getIsArbitraryValue(value, "position", isNever);
+var imageLabels = /*#__PURE__*/ new Set(["image", "url"]);
+var isArbitraryImage = (value) => getIsArbitraryValue(value, imageLabels, isImage);
+var isArbitraryShadow = (value) => getIsArbitraryValue(value, "", isShadow);
+var isAny = () => true;
+var getIsArbitraryValue = (value, label, testValue) => {
+	const result = arbitraryValueRegex.exec(value);
+	if (result) {
+		if (result[1]) return typeof label === "string" ? result[1] === label : label.has(result[1]);
+		return testValue(result[2]);
+	}
+	return false;
+};
+var isLengthOnly = (value) => lengthUnitRegex.test(value) && !colorFunctionRegex.test(value);
+var isNever = () => false;
+var isShadow = (value) => shadowRegex.test(value);
+var isImage = (value) => imageRegex.test(value);
+var getDefaultConfig = () => {
+	const colors = fromTheme("colors");
+	const spacing = fromTheme("spacing");
+	const blur = fromTheme("blur");
+	const brightness = fromTheme("brightness");
+	const borderColor = fromTheme("borderColor");
+	const borderRadius = fromTheme("borderRadius");
+	const borderSpacing = fromTheme("borderSpacing");
+	const borderWidth = fromTheme("borderWidth");
+	const contrast = fromTheme("contrast");
+	const grayscale = fromTheme("grayscale");
+	const hueRotate = fromTheme("hueRotate");
+	const invert = fromTheme("invert");
+	const gap = fromTheme("gap");
+	const gradientColorStops = fromTheme("gradientColorStops");
+	const gradientColorStopPositions = fromTheme("gradientColorStopPositions");
+	const inset = fromTheme("inset");
+	const margin = fromTheme("margin");
+	const opacity = fromTheme("opacity");
+	const padding = fromTheme("padding");
+	const saturate = fromTheme("saturate");
+	const scale = fromTheme("scale");
+	const sepia = fromTheme("sepia");
+	const skew = fromTheme("skew");
+	const space = fromTheme("space");
+	const translate = fromTheme("translate");
+	const getOverscroll = () => [
+		"auto",
+		"contain",
+		"none"
+	];
+	const getOverflow = () => [
+		"auto",
+		"hidden",
+		"clip",
+		"visible",
+		"scroll"
+	];
+	const getSpacingWithAutoAndArbitrary = () => [
+		"auto",
+		isArbitraryValue,
+		spacing
+	];
+	const getSpacingWithArbitrary = () => [isArbitraryValue, spacing];
+	const getLengthWithEmptyAndArbitrary = () => [
+		"",
+		isLength,
+		isArbitraryLength
+	];
+	const getNumberWithAutoAndArbitrary = () => [
+		"auto",
+		isNumber$1,
+		isArbitraryValue
+	];
+	const getPositions = () => [
+		"bottom",
+		"center",
+		"left",
+		"left-bottom",
+		"left-top",
+		"right",
+		"right-bottom",
+		"right-top",
+		"top"
+	];
+	const getLineStyles = () => [
+		"solid",
+		"dashed",
+		"dotted",
+		"double",
+		"none"
+	];
+	const getBlendModes = () => [
+		"normal",
+		"multiply",
+		"screen",
+		"overlay",
+		"darken",
+		"lighten",
+		"color-dodge",
+		"color-burn",
+		"hard-light",
+		"soft-light",
+		"difference",
+		"exclusion",
+		"hue",
+		"saturation",
+		"color",
+		"luminosity"
+	];
+	const getAlign = () => [
+		"start",
+		"end",
+		"center",
+		"between",
+		"around",
+		"evenly",
+		"stretch"
+	];
+	const getZeroAndEmpty = () => [
+		"",
+		"0",
+		isArbitraryValue
+	];
+	const getBreaks = () => [
+		"auto",
+		"avoid",
+		"all",
+		"avoid-page",
+		"page",
+		"left",
+		"right",
+		"column"
+	];
+	const getNumberAndArbitrary = () => [isNumber$1, isArbitraryValue];
+	return {
+		cacheSize: 500,
+		separator: ":",
+		theme: {
+			colors: [isAny],
+			spacing: [isLength, isArbitraryLength],
+			blur: [
+				"none",
+				"",
+				isTshirtSize,
+				isArbitraryValue
+			],
+			brightness: getNumberAndArbitrary(),
+			borderColor: [colors],
+			borderRadius: [
+				"none",
+				"",
+				"full",
+				isTshirtSize,
+				isArbitraryValue
+			],
+			borderSpacing: getSpacingWithArbitrary(),
+			borderWidth: getLengthWithEmptyAndArbitrary(),
+			contrast: getNumberAndArbitrary(),
+			grayscale: getZeroAndEmpty(),
+			hueRotate: getNumberAndArbitrary(),
+			invert: getZeroAndEmpty(),
+			gap: getSpacingWithArbitrary(),
+			gradientColorStops: [colors],
+			gradientColorStopPositions: [isPercent, isArbitraryLength],
+			inset: getSpacingWithAutoAndArbitrary(),
+			margin: getSpacingWithAutoAndArbitrary(),
+			opacity: getNumberAndArbitrary(),
+			padding: getSpacingWithArbitrary(),
+			saturate: getNumberAndArbitrary(),
+			scale: getNumberAndArbitrary(),
+			sepia: getZeroAndEmpty(),
+			skew: getNumberAndArbitrary(),
+			space: getSpacingWithArbitrary(),
+			translate: getSpacingWithArbitrary()
+		},
+		classGroups: {
+			/**
+			* Aspect Ratio
+			* @see https://tailwindcss.com/docs/aspect-ratio
+			*/
+			aspect: [{ aspect: [
+				"auto",
+				"square",
+				"video",
+				isArbitraryValue
+			] }],
+			/**
+			* Container
+			* @see https://tailwindcss.com/docs/container
+			*/
+			container: ["container"],
+			/**
+			* Columns
+			* @see https://tailwindcss.com/docs/columns
+			*/
+			columns: [{ columns: [isTshirtSize] }],
+			/**
+			* Break After
+			* @see https://tailwindcss.com/docs/break-after
+			*/
+			"break-after": [{ "break-after": getBreaks() }],
+			/**
+			* Break Before
+			* @see https://tailwindcss.com/docs/break-before
+			*/
+			"break-before": [{ "break-before": getBreaks() }],
+			/**
+			* Break Inside
+			* @see https://tailwindcss.com/docs/break-inside
+			*/
+			"break-inside": [{ "break-inside": [
+				"auto",
+				"avoid",
+				"avoid-page",
+				"avoid-column"
+			] }],
+			/**
+			* Box Decoration Break
+			* @see https://tailwindcss.com/docs/box-decoration-break
+			*/
+			"box-decoration": [{ "box-decoration": ["slice", "clone"] }],
+			/**
+			* Box Sizing
+			* @see https://tailwindcss.com/docs/box-sizing
+			*/
+			box: [{ box: ["border", "content"] }],
+			/**
+			* Display
+			* @see https://tailwindcss.com/docs/display
+			*/
+			display: [
+				"block",
+				"inline-block",
+				"inline",
+				"flex",
+				"inline-flex",
+				"table",
+				"inline-table",
+				"table-caption",
+				"table-cell",
+				"table-column",
+				"table-column-group",
+				"table-footer-group",
+				"table-header-group",
+				"table-row-group",
+				"table-row",
+				"flow-root",
+				"grid",
+				"inline-grid",
+				"contents",
+				"list-item",
+				"hidden"
+			],
+			/**
+			* Floats
+			* @see https://tailwindcss.com/docs/float
+			*/
+			float: [{ float: [
+				"right",
+				"left",
+				"none",
+				"start",
+				"end"
+			] }],
+			/**
+			* Clear
+			* @see https://tailwindcss.com/docs/clear
+			*/
+			clear: [{ clear: [
+				"left",
+				"right",
+				"both",
+				"none",
+				"start",
+				"end"
+			] }],
+			/**
+			* Isolation
+			* @see https://tailwindcss.com/docs/isolation
+			*/
+			isolation: ["isolate", "isolation-auto"],
+			/**
+			* Object Fit
+			* @see https://tailwindcss.com/docs/object-fit
+			*/
+			"object-fit": [{ object: [
+				"contain",
+				"cover",
+				"fill",
+				"none",
+				"scale-down"
+			] }],
+			/**
+			* Object Position
+			* @see https://tailwindcss.com/docs/object-position
+			*/
+			"object-position": [{ object: [...getPositions(), isArbitraryValue] }],
+			/**
+			* Overflow
+			* @see https://tailwindcss.com/docs/overflow
+			*/
+			overflow: [{ overflow: getOverflow() }],
+			/**
+			* Overflow X
+			* @see https://tailwindcss.com/docs/overflow
+			*/
+			"overflow-x": [{ "overflow-x": getOverflow() }],
+			/**
+			* Overflow Y
+			* @see https://tailwindcss.com/docs/overflow
+			*/
+			"overflow-y": [{ "overflow-y": getOverflow() }],
+			/**
+			* Overscroll Behavior
+			* @see https://tailwindcss.com/docs/overscroll-behavior
+			*/
+			overscroll: [{ overscroll: getOverscroll() }],
+			/**
+			* Overscroll Behavior X
+			* @see https://tailwindcss.com/docs/overscroll-behavior
+			*/
+			"overscroll-x": [{ "overscroll-x": getOverscroll() }],
+			/**
+			* Overscroll Behavior Y
+			* @see https://tailwindcss.com/docs/overscroll-behavior
+			*/
+			"overscroll-y": [{ "overscroll-y": getOverscroll() }],
+			/**
+			* Position
+			* @see https://tailwindcss.com/docs/position
+			*/
+			position: [
+				"static",
+				"fixed",
+				"absolute",
+				"relative",
+				"sticky"
+			],
+			/**
+			* Top / Right / Bottom / Left
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			inset: [{ inset: [inset] }],
+			/**
+			* Right / Left
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			"inset-x": [{ "inset-x": [inset] }],
+			/**
+			* Top / Bottom
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			"inset-y": [{ "inset-y": [inset] }],
+			/**
+			* Start
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			start: [{ start: [inset] }],
+			/**
+			* End
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			end: [{ end: [inset] }],
+			/**
+			* Top
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			top: [{ top: [inset] }],
+			/**
+			* Right
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			right: [{ right: [inset] }],
+			/**
+			* Bottom
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			bottom: [{ bottom: [inset] }],
+			/**
+			* Left
+			* @see https://tailwindcss.com/docs/top-right-bottom-left
+			*/
+			left: [{ left: [inset] }],
+			/**
+			* Visibility
+			* @see https://tailwindcss.com/docs/visibility
+			*/
+			visibility: [
+				"visible",
+				"invisible",
+				"collapse"
+			],
+			/**
+			* Z-Index
+			* @see https://tailwindcss.com/docs/z-index
+			*/
+			z: [{ z: [
+				"auto",
+				isInteger,
+				isArbitraryValue
+			] }],
+			/**
+			* Flex Basis
+			* @see https://tailwindcss.com/docs/flex-basis
+			*/
+			basis: [{ basis: getSpacingWithAutoAndArbitrary() }],
+			/**
+			* Flex Direction
+			* @see https://tailwindcss.com/docs/flex-direction
+			*/
+			"flex-direction": [{ flex: [
+				"row",
+				"row-reverse",
+				"col",
+				"col-reverse"
+			] }],
+			/**
+			* Flex Wrap
+			* @see https://tailwindcss.com/docs/flex-wrap
+			*/
+			"flex-wrap": [{ flex: [
+				"wrap",
+				"wrap-reverse",
+				"nowrap"
+			] }],
+			/**
+			* Flex
+			* @see https://tailwindcss.com/docs/flex
+			*/
+			flex: [{ flex: [
+				"1",
+				"auto",
+				"initial",
+				"none",
+				isArbitraryValue
+			] }],
+			/**
+			* Flex Grow
+			* @see https://tailwindcss.com/docs/flex-grow
+			*/
+			grow: [{ grow: getZeroAndEmpty() }],
+			/**
+			* Flex Shrink
+			* @see https://tailwindcss.com/docs/flex-shrink
+			*/
+			shrink: [{ shrink: getZeroAndEmpty() }],
+			/**
+			* Order
+			* @see https://tailwindcss.com/docs/order
+			*/
+			order: [{ order: [
+				"first",
+				"last",
+				"none",
+				isInteger,
+				isArbitraryValue
+			] }],
+			/**
+			* Grid Template Columns
+			* @see https://tailwindcss.com/docs/grid-template-columns
+			*/
+			"grid-cols": [{ "grid-cols": [isAny] }],
+			/**
+			* Grid Column Start / End
+			* @see https://tailwindcss.com/docs/grid-column
+			*/
+			"col-start-end": [{ col: [
+				"auto",
+				{ span: [
+					"full",
+					isInteger,
+					isArbitraryValue
+				] },
+				isArbitraryValue
+			] }],
+			/**
+			* Grid Column Start
+			* @see https://tailwindcss.com/docs/grid-column
+			*/
+			"col-start": [{ "col-start": getNumberWithAutoAndArbitrary() }],
+			/**
+			* Grid Column End
+			* @see https://tailwindcss.com/docs/grid-column
+			*/
+			"col-end": [{ "col-end": getNumberWithAutoAndArbitrary() }],
+			/**
+			* Grid Template Rows
+			* @see https://tailwindcss.com/docs/grid-template-rows
+			*/
+			"grid-rows": [{ "grid-rows": [isAny] }],
+			/**
+			* Grid Row Start / End
+			* @see https://tailwindcss.com/docs/grid-row
+			*/
+			"row-start-end": [{ row: [
+				"auto",
+				{ span: [isInteger, isArbitraryValue] },
+				isArbitraryValue
+			] }],
+			/**
+			* Grid Row Start
+			* @see https://tailwindcss.com/docs/grid-row
+			*/
+			"row-start": [{ "row-start": getNumberWithAutoAndArbitrary() }],
+			/**
+			* Grid Row End
+			* @see https://tailwindcss.com/docs/grid-row
+			*/
+			"row-end": [{ "row-end": getNumberWithAutoAndArbitrary() }],
+			/**
+			* Grid Auto Flow
+			* @see https://tailwindcss.com/docs/grid-auto-flow
+			*/
+			"grid-flow": [{ "grid-flow": [
+				"row",
+				"col",
+				"dense",
+				"row-dense",
+				"col-dense"
+			] }],
+			/**
+			* Grid Auto Columns
+			* @see https://tailwindcss.com/docs/grid-auto-columns
+			*/
+			"auto-cols": [{ "auto-cols": [
+				"auto",
+				"min",
+				"max",
+				"fr",
+				isArbitraryValue
+			] }],
+			/**
+			* Grid Auto Rows
+			* @see https://tailwindcss.com/docs/grid-auto-rows
+			*/
+			"auto-rows": [{ "auto-rows": [
+				"auto",
+				"min",
+				"max",
+				"fr",
+				isArbitraryValue
+			] }],
+			/**
+			* Gap
+			* @see https://tailwindcss.com/docs/gap
+			*/
+			gap: [{ gap: [gap] }],
+			/**
+			* Gap X
+			* @see https://tailwindcss.com/docs/gap
+			*/
+			"gap-x": [{ "gap-x": [gap] }],
+			/**
+			* Gap Y
+			* @see https://tailwindcss.com/docs/gap
+			*/
+			"gap-y": [{ "gap-y": [gap] }],
+			/**
+			* Justify Content
+			* @see https://tailwindcss.com/docs/justify-content
+			*/
+			"justify-content": [{ justify: ["normal", ...getAlign()] }],
+			/**
+			* Justify Items
+			* @see https://tailwindcss.com/docs/justify-items
+			*/
+			"justify-items": [{ "justify-items": [
+				"start",
+				"end",
+				"center",
+				"stretch"
+			] }],
+			/**
+			* Justify Self
+			* @see https://tailwindcss.com/docs/justify-self
+			*/
+			"justify-self": [{ "justify-self": [
+				"auto",
+				"start",
+				"end",
+				"center",
+				"stretch"
+			] }],
+			/**
+			* Align Content
+			* @see https://tailwindcss.com/docs/align-content
+			*/
+			"align-content": [{ content: [
+				"normal",
+				...getAlign(),
+				"baseline"
+			] }],
+			/**
+			* Align Items
+			* @see https://tailwindcss.com/docs/align-items
+			*/
+			"align-items": [{ items: [
+				"start",
+				"end",
+				"center",
+				"baseline",
+				"stretch"
+			] }],
+			/**
+			* Align Self
+			* @see https://tailwindcss.com/docs/align-self
+			*/
+			"align-self": [{ self: [
+				"auto",
+				"start",
+				"end",
+				"center",
+				"stretch",
+				"baseline"
+			] }],
+			/**
+			* Place Content
+			* @see https://tailwindcss.com/docs/place-content
+			*/
+			"place-content": [{ "place-content": [...getAlign(), "baseline"] }],
+			/**
+			* Place Items
+			* @see https://tailwindcss.com/docs/place-items
+			*/
+			"place-items": [{ "place-items": [
+				"start",
+				"end",
+				"center",
+				"baseline",
+				"stretch"
+			] }],
+			/**
+			* Place Self
+			* @see https://tailwindcss.com/docs/place-self
+			*/
+			"place-self": [{ "place-self": [
+				"auto",
+				"start",
+				"end",
+				"center",
+				"stretch"
+			] }],
+			/**
+			* Padding
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			p: [{ p: [padding] }],
+			/**
+			* Padding X
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			px: [{ px: [padding] }],
+			/**
+			* Padding Y
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			py: [{ py: [padding] }],
+			/**
+			* Padding Start
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			ps: [{ ps: [padding] }],
+			/**
+			* Padding End
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			pe: [{ pe: [padding] }],
+			/**
+			* Padding Top
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			pt: [{ pt: [padding] }],
+			/**
+			* Padding Right
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			pr: [{ pr: [padding] }],
+			/**
+			* Padding Bottom
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			pb: [{ pb: [padding] }],
+			/**
+			* Padding Left
+			* @see https://tailwindcss.com/docs/padding
+			*/
+			pl: [{ pl: [padding] }],
+			/**
+			* Margin
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			m: [{ m: [margin] }],
+			/**
+			* Margin X
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			mx: [{ mx: [margin] }],
+			/**
+			* Margin Y
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			my: [{ my: [margin] }],
+			/**
+			* Margin Start
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			ms: [{ ms: [margin] }],
+			/**
+			* Margin End
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			me: [{ me: [margin] }],
+			/**
+			* Margin Top
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			mt: [{ mt: [margin] }],
+			/**
+			* Margin Right
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			mr: [{ mr: [margin] }],
+			/**
+			* Margin Bottom
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			mb: [{ mb: [margin] }],
+			/**
+			* Margin Left
+			* @see https://tailwindcss.com/docs/margin
+			*/
+			ml: [{ ml: [margin] }],
+			/**
+			* Space Between X
+			* @see https://tailwindcss.com/docs/space
+			*/
+			"space-x": [{ "space-x": [space] }],
+			/**
+			* Space Between X Reverse
+			* @see https://tailwindcss.com/docs/space
+			*/
+			"space-x-reverse": ["space-x-reverse"],
+			/**
+			* Space Between Y
+			* @see https://tailwindcss.com/docs/space
+			*/
+			"space-y": [{ "space-y": [space] }],
+			/**
+			* Space Between Y Reverse
+			* @see https://tailwindcss.com/docs/space
+			*/
+			"space-y-reverse": ["space-y-reverse"],
+			/**
+			* Width
+			* @see https://tailwindcss.com/docs/width
+			*/
+			w: [{ w: [
+				"auto",
+				"min",
+				"max",
+				"fit",
+				"svw",
+				"lvw",
+				"dvw",
+				isArbitraryValue,
+				spacing
+			] }],
+			/**
+			* Min-Width
+			* @see https://tailwindcss.com/docs/min-width
+			*/
+			"min-w": [{ "min-w": [
+				isArbitraryValue,
+				spacing,
+				"min",
+				"max",
+				"fit"
+			] }],
+			/**
+			* Max-Width
+			* @see https://tailwindcss.com/docs/max-width
+			*/
+			"max-w": [{ "max-w": [
+				isArbitraryValue,
+				spacing,
+				"none",
+				"full",
+				"min",
+				"max",
+				"fit",
+				"prose",
+				{ screen: [isTshirtSize] },
+				isTshirtSize
+			] }],
+			/**
+			* Height
+			* @see https://tailwindcss.com/docs/height
+			*/
+			h: [{ h: [
+				isArbitraryValue,
+				spacing,
+				"auto",
+				"min",
+				"max",
+				"fit",
+				"svh",
+				"lvh",
+				"dvh"
+			] }],
+			/**
+			* Min-Height
+			* @see https://tailwindcss.com/docs/min-height
+			*/
+			"min-h": [{ "min-h": [
+				isArbitraryValue,
+				spacing,
+				"min",
+				"max",
+				"fit",
+				"svh",
+				"lvh",
+				"dvh"
+			] }],
+			/**
+			* Max-Height
+			* @see https://tailwindcss.com/docs/max-height
+			*/
+			"max-h": [{ "max-h": [
+				isArbitraryValue,
+				spacing,
+				"min",
+				"max",
+				"fit",
+				"svh",
+				"lvh",
+				"dvh"
+			] }],
+			/**
+			* Size
+			* @see https://tailwindcss.com/docs/size
+			*/
+			size: [{ size: [
+				isArbitraryValue,
+				spacing,
+				"auto",
+				"min",
+				"max",
+				"fit"
+			] }],
+			/**
+			* Font Size
+			* @see https://tailwindcss.com/docs/font-size
+			*/
+			"font-size": [{ text: [
+				"base",
+				isTshirtSize,
+				isArbitraryLength
+			] }],
+			/**
+			* Font Smoothing
+			* @see https://tailwindcss.com/docs/font-smoothing
+			*/
+			"font-smoothing": ["antialiased", "subpixel-antialiased"],
+			/**
+			* Font Style
+			* @see https://tailwindcss.com/docs/font-style
+			*/
+			"font-style": ["italic", "not-italic"],
+			/**
+			* Font Weight
+			* @see https://tailwindcss.com/docs/font-weight
+			*/
+			"font-weight": [{ font: [
+				"thin",
+				"extralight",
+				"light",
+				"normal",
+				"medium",
+				"semibold",
+				"bold",
+				"extrabold",
+				"black",
+				isArbitraryNumber
+			] }],
+			/**
+			* Font Family
+			* @see https://tailwindcss.com/docs/font-family
+			*/
+			"font-family": [{ font: [isAny] }],
+			/**
+			* Font Variant Numeric
+			* @see https://tailwindcss.com/docs/font-variant-numeric
+			*/
+			"fvn-normal": ["normal-nums"],
+			/**
+			* Font Variant Numeric
+			* @see https://tailwindcss.com/docs/font-variant-numeric
+			*/
+			"fvn-ordinal": ["ordinal"],
+			/**
+			* Font Variant Numeric
+			* @see https://tailwindcss.com/docs/font-variant-numeric
+			*/
+			"fvn-slashed-zero": ["slashed-zero"],
+			/**
+			* Font Variant Numeric
+			* @see https://tailwindcss.com/docs/font-variant-numeric
+			*/
+			"fvn-figure": ["lining-nums", "oldstyle-nums"],
+			/**
+			* Font Variant Numeric
+			* @see https://tailwindcss.com/docs/font-variant-numeric
+			*/
+			"fvn-spacing": ["proportional-nums", "tabular-nums"],
+			/**
+			* Font Variant Numeric
+			* @see https://tailwindcss.com/docs/font-variant-numeric
+			*/
+			"fvn-fraction": ["diagonal-fractions", "stacked-fractions"],
+			/**
+			* Letter Spacing
+			* @see https://tailwindcss.com/docs/letter-spacing
+			*/
+			tracking: [{ tracking: [
+				"tighter",
+				"tight",
+				"normal",
+				"wide",
+				"wider",
+				"widest",
+				isArbitraryValue
+			] }],
+			/**
+			* Line Clamp
+			* @see https://tailwindcss.com/docs/line-clamp
+			*/
+			"line-clamp": [{ "line-clamp": [
+				"none",
+				isNumber$1,
+				isArbitraryNumber
+			] }],
+			/**
+			* Line Height
+			* @see https://tailwindcss.com/docs/line-height
+			*/
+			leading: [{ leading: [
+				"none",
+				"tight",
+				"snug",
+				"normal",
+				"relaxed",
+				"loose",
+				isLength,
+				isArbitraryValue
+			] }],
+			/**
+			* List Style Image
+			* @see https://tailwindcss.com/docs/list-style-image
+			*/
+			"list-image": [{ "list-image": ["none", isArbitraryValue] }],
+			/**
+			* List Style Type
+			* @see https://tailwindcss.com/docs/list-style-type
+			*/
+			"list-style-type": [{ list: [
+				"none",
+				"disc",
+				"decimal",
+				isArbitraryValue
+			] }],
+			/**
+			* List Style Position
+			* @see https://tailwindcss.com/docs/list-style-position
+			*/
+			"list-style-position": [{ list: ["inside", "outside"] }],
+			/**
+			* Placeholder Color
+			* @deprecated since Tailwind CSS v3.0.0
+			* @see https://tailwindcss.com/docs/placeholder-color
+			*/
+			"placeholder-color": [{ placeholder: [colors] }],
+			/**
+			* Placeholder Opacity
+			* @see https://tailwindcss.com/docs/placeholder-opacity
+			*/
+			"placeholder-opacity": [{ "placeholder-opacity": [opacity] }],
+			/**
+			* Text Alignment
+			* @see https://tailwindcss.com/docs/text-align
+			*/
+			"text-alignment": [{ text: [
+				"left",
+				"center",
+				"right",
+				"justify",
+				"start",
+				"end"
+			] }],
+			/**
+			* Text Color
+			* @see https://tailwindcss.com/docs/text-color
+			*/
+			"text-color": [{ text: [colors] }],
+			/**
+			* Text Opacity
+			* @see https://tailwindcss.com/docs/text-opacity
+			*/
+			"text-opacity": [{ "text-opacity": [opacity] }],
+			/**
+			* Text Decoration
+			* @see https://tailwindcss.com/docs/text-decoration
+			*/
+			"text-decoration": [
+				"underline",
+				"overline",
+				"line-through",
+				"no-underline"
+			],
+			/**
+			* Text Decoration Style
+			* @see https://tailwindcss.com/docs/text-decoration-style
+			*/
+			"text-decoration-style": [{ decoration: [...getLineStyles(), "wavy"] }],
+			/**
+			* Text Decoration Thickness
+			* @see https://tailwindcss.com/docs/text-decoration-thickness
+			*/
+			"text-decoration-thickness": [{ decoration: [
+				"auto",
+				"from-font",
+				isLength,
+				isArbitraryLength
+			] }],
+			/**
+			* Text Underline Offset
+			* @see https://tailwindcss.com/docs/text-underline-offset
+			*/
+			"underline-offset": [{ "underline-offset": [
+				"auto",
+				isLength,
+				isArbitraryValue
+			] }],
+			/**
+			* Text Decoration Color
+			* @see https://tailwindcss.com/docs/text-decoration-color
+			*/
+			"text-decoration-color": [{ decoration: [colors] }],
+			/**
+			* Text Transform
+			* @see https://tailwindcss.com/docs/text-transform
+			*/
+			"text-transform": [
+				"uppercase",
+				"lowercase",
+				"capitalize",
+				"normal-case"
+			],
+			/**
+			* Text Overflow
+			* @see https://tailwindcss.com/docs/text-overflow
+			*/
+			"text-overflow": [
+				"truncate",
+				"text-ellipsis",
+				"text-clip"
+			],
+			/**
+			* Text Wrap
+			* @see https://tailwindcss.com/docs/text-wrap
+			*/
+			"text-wrap": [{ text: [
+				"wrap",
+				"nowrap",
+				"balance",
+				"pretty"
+			] }],
+			/**
+			* Text Indent
+			* @see https://tailwindcss.com/docs/text-indent
+			*/
+			indent: [{ indent: getSpacingWithArbitrary() }],
+			/**
+			* Vertical Alignment
+			* @see https://tailwindcss.com/docs/vertical-align
+			*/
+			"vertical-align": [{ align: [
+				"baseline",
+				"top",
+				"middle",
+				"bottom",
+				"text-top",
+				"text-bottom",
+				"sub",
+				"super",
+				isArbitraryValue
+			] }],
+			/**
+			* Whitespace
+			* @see https://tailwindcss.com/docs/whitespace
+			*/
+			whitespace: [{ whitespace: [
+				"normal",
+				"nowrap",
+				"pre",
+				"pre-line",
+				"pre-wrap",
+				"break-spaces"
+			] }],
+			/**
+			* Word Break
+			* @see https://tailwindcss.com/docs/word-break
+			*/
+			break: [{ break: [
+				"normal",
+				"words",
+				"all",
+				"keep"
+			] }],
+			/**
+			* Hyphens
+			* @see https://tailwindcss.com/docs/hyphens
+			*/
+			hyphens: [{ hyphens: [
+				"none",
+				"manual",
+				"auto"
+			] }],
+			/**
+			* Content
+			* @see https://tailwindcss.com/docs/content
+			*/
+			content: [{ content: ["none", isArbitraryValue] }],
+			/**
+			* Background Attachment
+			* @see https://tailwindcss.com/docs/background-attachment
+			*/
+			"bg-attachment": [{ bg: [
+				"fixed",
+				"local",
+				"scroll"
+			] }],
+			/**
+			* Background Clip
+			* @see https://tailwindcss.com/docs/background-clip
+			*/
+			"bg-clip": [{ "bg-clip": [
+				"border",
+				"padding",
+				"content",
+				"text"
+			] }],
+			/**
+			* Background Opacity
+			* @deprecated since Tailwind CSS v3.0.0
+			* @see https://tailwindcss.com/docs/background-opacity
+			*/
+			"bg-opacity": [{ "bg-opacity": [opacity] }],
+			/**
+			* Background Origin
+			* @see https://tailwindcss.com/docs/background-origin
+			*/
+			"bg-origin": [{ "bg-origin": [
+				"border",
+				"padding",
+				"content"
+			] }],
+			/**
+			* Background Position
+			* @see https://tailwindcss.com/docs/background-position
+			*/
+			"bg-position": [{ bg: [...getPositions(), isArbitraryPosition] }],
+			/**
+			* Background Repeat
+			* @see https://tailwindcss.com/docs/background-repeat
+			*/
+			"bg-repeat": [{ bg: ["no-repeat", { repeat: [
+				"",
+				"x",
+				"y",
+				"round",
+				"space"
+			] }] }],
+			/**
+			* Background Size
+			* @see https://tailwindcss.com/docs/background-size
+			*/
+			"bg-size": [{ bg: [
+				"auto",
+				"cover",
+				"contain",
+				isArbitrarySize
+			] }],
+			/**
+			* Background Image
+			* @see https://tailwindcss.com/docs/background-image
+			*/
+			"bg-image": [{ bg: [
+				"none",
+				{ "gradient-to": [
+					"t",
+					"tr",
+					"r",
+					"br",
+					"b",
+					"bl",
+					"l",
+					"tl"
+				] },
+				isArbitraryImage
+			] }],
+			/**
+			* Background Color
+			* @see https://tailwindcss.com/docs/background-color
+			*/
+			"bg-color": [{ bg: [colors] }],
+			/**
+			* Gradient Color Stops From Position
+			* @see https://tailwindcss.com/docs/gradient-color-stops
+			*/
+			"gradient-from-pos": [{ from: [gradientColorStopPositions] }],
+			/**
+			* Gradient Color Stops Via Position
+			* @see https://tailwindcss.com/docs/gradient-color-stops
+			*/
+			"gradient-via-pos": [{ via: [gradientColorStopPositions] }],
+			/**
+			* Gradient Color Stops To Position
+			* @see https://tailwindcss.com/docs/gradient-color-stops
+			*/
+			"gradient-to-pos": [{ to: [gradientColorStopPositions] }],
+			/**
+			* Gradient Color Stops From
+			* @see https://tailwindcss.com/docs/gradient-color-stops
+			*/
+			"gradient-from": [{ from: [gradientColorStops] }],
+			/**
+			* Gradient Color Stops Via
+			* @see https://tailwindcss.com/docs/gradient-color-stops
+			*/
+			"gradient-via": [{ via: [gradientColorStops] }],
+			/**
+			* Gradient Color Stops To
+			* @see https://tailwindcss.com/docs/gradient-color-stops
+			*/
+			"gradient-to": [{ to: [gradientColorStops] }],
+			/**
+			* Border Radius
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			rounded: [{ rounded: [borderRadius] }],
+			/**
+			* Border Radius Start
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-s": [{ "rounded-s": [borderRadius] }],
+			/**
+			* Border Radius End
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-e": [{ "rounded-e": [borderRadius] }],
+			/**
+			* Border Radius Top
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-t": [{ "rounded-t": [borderRadius] }],
+			/**
+			* Border Radius Right
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-r": [{ "rounded-r": [borderRadius] }],
+			/**
+			* Border Radius Bottom
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-b": [{ "rounded-b": [borderRadius] }],
+			/**
+			* Border Radius Left
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-l": [{ "rounded-l": [borderRadius] }],
+			/**
+			* Border Radius Start Start
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-ss": [{ "rounded-ss": [borderRadius] }],
+			/**
+			* Border Radius Start End
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-se": [{ "rounded-se": [borderRadius] }],
+			/**
+			* Border Radius End End
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-ee": [{ "rounded-ee": [borderRadius] }],
+			/**
+			* Border Radius End Start
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-es": [{ "rounded-es": [borderRadius] }],
+			/**
+			* Border Radius Top Left
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-tl": [{ "rounded-tl": [borderRadius] }],
+			/**
+			* Border Radius Top Right
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-tr": [{ "rounded-tr": [borderRadius] }],
+			/**
+			* Border Radius Bottom Right
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-br": [{ "rounded-br": [borderRadius] }],
+			/**
+			* Border Radius Bottom Left
+			* @see https://tailwindcss.com/docs/border-radius
+			*/
+			"rounded-bl": [{ "rounded-bl": [borderRadius] }],
+			/**
+			* Border Width
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w": [{ border: [borderWidth] }],
+			/**
+			* Border Width X
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-x": [{ "border-x": [borderWidth] }],
+			/**
+			* Border Width Y
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-y": [{ "border-y": [borderWidth] }],
+			/**
+			* Border Width Start
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-s": [{ "border-s": [borderWidth] }],
+			/**
+			* Border Width End
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-e": [{ "border-e": [borderWidth] }],
+			/**
+			* Border Width Top
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-t": [{ "border-t": [borderWidth] }],
+			/**
+			* Border Width Right
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-r": [{ "border-r": [borderWidth] }],
+			/**
+			* Border Width Bottom
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-b": [{ "border-b": [borderWidth] }],
+			/**
+			* Border Width Left
+			* @see https://tailwindcss.com/docs/border-width
+			*/
+			"border-w-l": [{ "border-l": [borderWidth] }],
+			/**
+			* Border Opacity
+			* @see https://tailwindcss.com/docs/border-opacity
+			*/
+			"border-opacity": [{ "border-opacity": [opacity] }],
+			/**
+			* Border Style
+			* @see https://tailwindcss.com/docs/border-style
+			*/
+			"border-style": [{ border: [...getLineStyles(), "hidden"] }],
+			/**
+			* Divide Width X
+			* @see https://tailwindcss.com/docs/divide-width
+			*/
+			"divide-x": [{ "divide-x": [borderWidth] }],
+			/**
+			* Divide Width X Reverse
+			* @see https://tailwindcss.com/docs/divide-width
+			*/
+			"divide-x-reverse": ["divide-x-reverse"],
+			/**
+			* Divide Width Y
+			* @see https://tailwindcss.com/docs/divide-width
+			*/
+			"divide-y": [{ "divide-y": [borderWidth] }],
+			/**
+			* Divide Width Y Reverse
+			* @see https://tailwindcss.com/docs/divide-width
+			*/
+			"divide-y-reverse": ["divide-y-reverse"],
+			/**
+			* Divide Opacity
+			* @see https://tailwindcss.com/docs/divide-opacity
+			*/
+			"divide-opacity": [{ "divide-opacity": [opacity] }],
+			/**
+			* Divide Style
+			* @see https://tailwindcss.com/docs/divide-style
+			*/
+			"divide-style": [{ divide: getLineStyles() }],
+			/**
+			* Border Color
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color": [{ border: [borderColor] }],
+			/**
+			* Border Color X
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-x": [{ "border-x": [borderColor] }],
+			/**
+			* Border Color Y
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-y": [{ "border-y": [borderColor] }],
+			/**
+			* Border Color S
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-s": [{ "border-s": [borderColor] }],
+			/**
+			* Border Color E
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-e": [{ "border-e": [borderColor] }],
+			/**
+			* Border Color Top
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-t": [{ "border-t": [borderColor] }],
+			/**
+			* Border Color Right
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-r": [{ "border-r": [borderColor] }],
+			/**
+			* Border Color Bottom
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-b": [{ "border-b": [borderColor] }],
+			/**
+			* Border Color Left
+			* @see https://tailwindcss.com/docs/border-color
+			*/
+			"border-color-l": [{ "border-l": [borderColor] }],
+			/**
+			* Divide Color
+			* @see https://tailwindcss.com/docs/divide-color
+			*/
+			"divide-color": [{ divide: [borderColor] }],
+			/**
+			* Outline Style
+			* @see https://tailwindcss.com/docs/outline-style
+			*/
+			"outline-style": [{ outline: ["", ...getLineStyles()] }],
+			/**
+			* Outline Offset
+			* @see https://tailwindcss.com/docs/outline-offset
+			*/
+			"outline-offset": [{ "outline-offset": [isLength, isArbitraryValue] }],
+			/**
+			* Outline Width
+			* @see https://tailwindcss.com/docs/outline-width
+			*/
+			"outline-w": [{ outline: [isLength, isArbitraryLength] }],
+			/**
+			* Outline Color
+			* @see https://tailwindcss.com/docs/outline-color
+			*/
+			"outline-color": [{ outline: [colors] }],
+			/**
+			* Ring Width
+			* @see https://tailwindcss.com/docs/ring-width
+			*/
+			"ring-w": [{ ring: getLengthWithEmptyAndArbitrary() }],
+			/**
+			* Ring Width Inset
+			* @see https://tailwindcss.com/docs/ring-width
+			*/
+			"ring-w-inset": ["ring-inset"],
+			/**
+			* Ring Color
+			* @see https://tailwindcss.com/docs/ring-color
+			*/
+			"ring-color": [{ ring: [colors] }],
+			/**
+			* Ring Opacity
+			* @see https://tailwindcss.com/docs/ring-opacity
+			*/
+			"ring-opacity": [{ "ring-opacity": [opacity] }],
+			/**
+			* Ring Offset Width
+			* @see https://tailwindcss.com/docs/ring-offset-width
+			*/
+			"ring-offset-w": [{ "ring-offset": [isLength, isArbitraryLength] }],
+			/**
+			* Ring Offset Color
+			* @see https://tailwindcss.com/docs/ring-offset-color
+			*/
+			"ring-offset-color": [{ "ring-offset": [colors] }],
+			/**
+			* Box Shadow
+			* @see https://tailwindcss.com/docs/box-shadow
+			*/
+			shadow: [{ shadow: [
+				"",
+				"inner",
+				"none",
+				isTshirtSize,
+				isArbitraryShadow
+			] }],
+			/**
+			* Box Shadow Color
+			* @see https://tailwindcss.com/docs/box-shadow-color
+			*/
+			"shadow-color": [{ shadow: [isAny] }],
+			/**
+			* Opacity
+			* @see https://tailwindcss.com/docs/opacity
+			*/
+			opacity: [{ opacity: [opacity] }],
+			/**
+			* Mix Blend Mode
+			* @see https://tailwindcss.com/docs/mix-blend-mode
+			*/
+			"mix-blend": [{ "mix-blend": [
+				...getBlendModes(),
+				"plus-lighter",
+				"plus-darker"
+			] }],
+			/**
+			* Background Blend Mode
+			* @see https://tailwindcss.com/docs/background-blend-mode
+			*/
+			"bg-blend": [{ "bg-blend": getBlendModes() }],
+			/**
+			* Filter
+			* @deprecated since Tailwind CSS v3.0.0
+			* @see https://tailwindcss.com/docs/filter
+			*/
+			filter: [{ filter: ["", "none"] }],
+			/**
+			* Blur
+			* @see https://tailwindcss.com/docs/blur
+			*/
+			blur: [{ blur: [blur] }],
+			/**
+			* Brightness
+			* @see https://tailwindcss.com/docs/brightness
+			*/
+			brightness: [{ brightness: [brightness] }],
+			/**
+			* Contrast
+			* @see https://tailwindcss.com/docs/contrast
+			*/
+			contrast: [{ contrast: [contrast] }],
+			/**
+			* Drop Shadow
+			* @see https://tailwindcss.com/docs/drop-shadow
+			*/
+			"drop-shadow": [{ "drop-shadow": [
+				"",
+				"none",
+				isTshirtSize,
+				isArbitraryValue
+			] }],
+			/**
+			* Grayscale
+			* @see https://tailwindcss.com/docs/grayscale
+			*/
+			grayscale: [{ grayscale: [grayscale] }],
+			/**
+			* Hue Rotate
+			* @see https://tailwindcss.com/docs/hue-rotate
+			*/
+			"hue-rotate": [{ "hue-rotate": [hueRotate] }],
+			/**
+			* Invert
+			* @see https://tailwindcss.com/docs/invert
+			*/
+			invert: [{ invert: [invert] }],
+			/**
+			* Saturate
+			* @see https://tailwindcss.com/docs/saturate
+			*/
+			saturate: [{ saturate: [saturate] }],
+			/**
+			* Sepia
+			* @see https://tailwindcss.com/docs/sepia
+			*/
+			sepia: [{ sepia: [sepia] }],
+			/**
+			* Backdrop Filter
+			* @deprecated since Tailwind CSS v3.0.0
+			* @see https://tailwindcss.com/docs/backdrop-filter
+			*/
+			"backdrop-filter": [{ "backdrop-filter": ["", "none"] }],
+			/**
+			* Backdrop Blur
+			* @see https://tailwindcss.com/docs/backdrop-blur
+			*/
+			"backdrop-blur": [{ "backdrop-blur": [blur] }],
+			/**
+			* Backdrop Brightness
+			* @see https://tailwindcss.com/docs/backdrop-brightness
+			*/
+			"backdrop-brightness": [{ "backdrop-brightness": [brightness] }],
+			/**
+			* Backdrop Contrast
+			* @see https://tailwindcss.com/docs/backdrop-contrast
+			*/
+			"backdrop-contrast": [{ "backdrop-contrast": [contrast] }],
+			/**
+			* Backdrop Grayscale
+			* @see https://tailwindcss.com/docs/backdrop-grayscale
+			*/
+			"backdrop-grayscale": [{ "backdrop-grayscale": [grayscale] }],
+			/**
+			* Backdrop Hue Rotate
+			* @see https://tailwindcss.com/docs/backdrop-hue-rotate
+			*/
+			"backdrop-hue-rotate": [{ "backdrop-hue-rotate": [hueRotate] }],
+			/**
+			* Backdrop Invert
+			* @see https://tailwindcss.com/docs/backdrop-invert
+			*/
+			"backdrop-invert": [{ "backdrop-invert": [invert] }],
+			/**
+			* Backdrop Opacity
+			* @see https://tailwindcss.com/docs/backdrop-opacity
+			*/
+			"backdrop-opacity": [{ "backdrop-opacity": [opacity] }],
+			/**
+			* Backdrop Saturate
+			* @see https://tailwindcss.com/docs/backdrop-saturate
+			*/
+			"backdrop-saturate": [{ "backdrop-saturate": [saturate] }],
+			/**
+			* Backdrop Sepia
+			* @see https://tailwindcss.com/docs/backdrop-sepia
+			*/
+			"backdrop-sepia": [{ "backdrop-sepia": [sepia] }],
+			/**
+			* Border Collapse
+			* @see https://tailwindcss.com/docs/border-collapse
+			*/
+			"border-collapse": [{ border: ["collapse", "separate"] }],
+			/**
+			* Border Spacing
+			* @see https://tailwindcss.com/docs/border-spacing
+			*/
+			"border-spacing": [{ "border-spacing": [borderSpacing] }],
+			/**
+			* Border Spacing X
+			* @see https://tailwindcss.com/docs/border-spacing
+			*/
+			"border-spacing-x": [{ "border-spacing-x": [borderSpacing] }],
+			/**
+			* Border Spacing Y
+			* @see https://tailwindcss.com/docs/border-spacing
+			*/
+			"border-spacing-y": [{ "border-spacing-y": [borderSpacing] }],
+			/**
+			* Table Layout
+			* @see https://tailwindcss.com/docs/table-layout
+			*/
+			"table-layout": [{ table: ["auto", "fixed"] }],
+			/**
+			* Caption Side
+			* @see https://tailwindcss.com/docs/caption-side
+			*/
+			caption: [{ caption: ["top", "bottom"] }],
+			/**
+			* Tranisition Property
+			* @see https://tailwindcss.com/docs/transition-property
+			*/
+			transition: [{ transition: [
+				"none",
+				"all",
+				"",
+				"colors",
+				"opacity",
+				"shadow",
+				"transform",
+				isArbitraryValue
+			] }],
+			/**
+			* Transition Duration
+			* @see https://tailwindcss.com/docs/transition-duration
+			*/
+			duration: [{ duration: getNumberAndArbitrary() }],
+			/**
+			* Transition Timing Function
+			* @see https://tailwindcss.com/docs/transition-timing-function
+			*/
+			ease: [{ ease: [
+				"linear",
+				"in",
+				"out",
+				"in-out",
+				isArbitraryValue
+			] }],
+			/**
+			* Transition Delay
+			* @see https://tailwindcss.com/docs/transition-delay
+			*/
+			delay: [{ delay: getNumberAndArbitrary() }],
+			/**
+			* Animation
+			* @see https://tailwindcss.com/docs/animation
+			*/
+			animate: [{ animate: [
+				"none",
+				"spin",
+				"ping",
+				"pulse",
+				"bounce",
+				isArbitraryValue
+			] }],
+			/**
+			* Transform
+			* @see https://tailwindcss.com/docs/transform
+			*/
+			transform: [{ transform: [
+				"",
+				"gpu",
+				"none"
+			] }],
+			/**
+			* Scale
+			* @see https://tailwindcss.com/docs/scale
+			*/
+			scale: [{ scale: [scale] }],
+			/**
+			* Scale X
+			* @see https://tailwindcss.com/docs/scale
+			*/
+			"scale-x": [{ "scale-x": [scale] }],
+			/**
+			* Scale Y
+			* @see https://tailwindcss.com/docs/scale
+			*/
+			"scale-y": [{ "scale-y": [scale] }],
+			/**
+			* Rotate
+			* @see https://tailwindcss.com/docs/rotate
+			*/
+			rotate: [{ rotate: [isInteger, isArbitraryValue] }],
+			/**
+			* Translate X
+			* @see https://tailwindcss.com/docs/translate
+			*/
+			"translate-x": [{ "translate-x": [translate] }],
+			/**
+			* Translate Y
+			* @see https://tailwindcss.com/docs/translate
+			*/
+			"translate-y": [{ "translate-y": [translate] }],
+			/**
+			* Skew X
+			* @see https://tailwindcss.com/docs/skew
+			*/
+			"skew-x": [{ "skew-x": [skew] }],
+			/**
+			* Skew Y
+			* @see https://tailwindcss.com/docs/skew
+			*/
+			"skew-y": [{ "skew-y": [skew] }],
+			/**
+			* Transform Origin
+			* @see https://tailwindcss.com/docs/transform-origin
+			*/
+			"transform-origin": [{ origin: [
+				"center",
+				"top",
+				"top-right",
+				"right",
+				"bottom-right",
+				"bottom",
+				"bottom-left",
+				"left",
+				"top-left",
+				isArbitraryValue
+			] }],
+			/**
+			* Accent Color
+			* @see https://tailwindcss.com/docs/accent-color
+			*/
+			accent: [{ accent: ["auto", colors] }],
+			/**
+			* Appearance
+			* @see https://tailwindcss.com/docs/appearance
+			*/
+			appearance: [{ appearance: ["none", "auto"] }],
+			/**
+			* Cursor
+			* @see https://tailwindcss.com/docs/cursor
+			*/
+			cursor: [{ cursor: [
+				"auto",
+				"default",
+				"pointer",
+				"wait",
+				"text",
+				"move",
+				"help",
+				"not-allowed",
+				"none",
+				"context-menu",
+				"progress",
+				"cell",
+				"crosshair",
+				"vertical-text",
+				"alias",
+				"copy",
+				"no-drop",
+				"grab",
+				"grabbing",
+				"all-scroll",
+				"col-resize",
+				"row-resize",
+				"n-resize",
+				"e-resize",
+				"s-resize",
+				"w-resize",
+				"ne-resize",
+				"nw-resize",
+				"se-resize",
+				"sw-resize",
+				"ew-resize",
+				"ns-resize",
+				"nesw-resize",
+				"nwse-resize",
+				"zoom-in",
+				"zoom-out",
+				isArbitraryValue
+			] }],
+			/**
+			* Caret Color
+			* @see https://tailwindcss.com/docs/just-in-time-mode#caret-color-utilities
+			*/
+			"caret-color": [{ caret: [colors] }],
+			/**
+			* Pointer Events
+			* @see https://tailwindcss.com/docs/pointer-events
+			*/
+			"pointer-events": [{ "pointer-events": ["none", "auto"] }],
+			/**
+			* Resize
+			* @see https://tailwindcss.com/docs/resize
+			*/
+			resize: [{ resize: [
+				"none",
+				"y",
+				"x",
+				""
+			] }],
+			/**
+			* Scroll Behavior
+			* @see https://tailwindcss.com/docs/scroll-behavior
+			*/
+			"scroll-behavior": [{ scroll: ["auto", "smooth"] }],
+			/**
+			* Scroll Margin
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-m": [{ "scroll-m": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin X
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-mx": [{ "scroll-mx": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin Y
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-my": [{ "scroll-my": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin Start
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-ms": [{ "scroll-ms": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin End
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-me": [{ "scroll-me": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin Top
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-mt": [{ "scroll-mt": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin Right
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-mr": [{ "scroll-mr": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin Bottom
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-mb": [{ "scroll-mb": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Margin Left
+			* @see https://tailwindcss.com/docs/scroll-margin
+			*/
+			"scroll-ml": [{ "scroll-ml": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-p": [{ "scroll-p": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding X
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-px": [{ "scroll-px": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding Y
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-py": [{ "scroll-py": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding Start
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-ps": [{ "scroll-ps": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding End
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-pe": [{ "scroll-pe": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding Top
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-pt": [{ "scroll-pt": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding Right
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-pr": [{ "scroll-pr": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding Bottom
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-pb": [{ "scroll-pb": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Padding Left
+			* @see https://tailwindcss.com/docs/scroll-padding
+			*/
+			"scroll-pl": [{ "scroll-pl": getSpacingWithArbitrary() }],
+			/**
+			* Scroll Snap Align
+			* @see https://tailwindcss.com/docs/scroll-snap-align
+			*/
+			"snap-align": [{ snap: [
+				"start",
+				"end",
+				"center",
+				"align-none"
+			] }],
+			/**
+			* Scroll Snap Stop
+			* @see https://tailwindcss.com/docs/scroll-snap-stop
+			*/
+			"snap-stop": [{ snap: ["normal", "always"] }],
+			/**
+			* Scroll Snap Type
+			* @see https://tailwindcss.com/docs/scroll-snap-type
+			*/
+			"snap-type": [{ snap: [
+				"none",
+				"x",
+				"y",
+				"both"
+			] }],
+			/**
+			* Scroll Snap Type Strictness
+			* @see https://tailwindcss.com/docs/scroll-snap-type
+			*/
+			"snap-strictness": [{ snap: ["mandatory", "proximity"] }],
+			/**
+			* Touch Action
+			* @see https://tailwindcss.com/docs/touch-action
+			*/
+			touch: [{ touch: [
+				"auto",
+				"none",
+				"manipulation"
+			] }],
+			/**
+			* Touch Action X
+			* @see https://tailwindcss.com/docs/touch-action
+			*/
+			"touch-x": [{ "touch-pan": [
+				"x",
+				"left",
+				"right"
+			] }],
+			/**
+			* Touch Action Y
+			* @see https://tailwindcss.com/docs/touch-action
+			*/
+			"touch-y": [{ "touch-pan": [
+				"y",
+				"up",
+				"down"
+			] }],
+			/**
+			* Touch Action Pinch Zoom
+			* @see https://tailwindcss.com/docs/touch-action
+			*/
+			"touch-pz": ["touch-pinch-zoom"],
+			/**
+			* User Select
+			* @see https://tailwindcss.com/docs/user-select
+			*/
+			select: [{ select: [
+				"none",
+				"text",
+				"all",
+				"auto"
+			] }],
+			/**
+			* Will Change
+			* @see https://tailwindcss.com/docs/will-change
+			*/
+			"will-change": [{ "will-change": [
+				"auto",
+				"scroll",
+				"contents",
+				"transform",
+				isArbitraryValue
+			] }],
+			/**
+			* Fill
+			* @see https://tailwindcss.com/docs/fill
+			*/
+			fill: [{ fill: [colors, "none"] }],
+			/**
+			* Stroke Width
+			* @see https://tailwindcss.com/docs/stroke-width
+			*/
+			"stroke-w": [{ stroke: [
+				isLength,
+				isArbitraryLength,
+				isArbitraryNumber
+			] }],
+			/**
+			* Stroke
+			* @see https://tailwindcss.com/docs/stroke
+			*/
+			stroke: [{ stroke: [colors, "none"] }],
+			/**
+			* Screen Readers
+			* @see https://tailwindcss.com/docs/screen-readers
+			*/
+			sr: ["sr-only", "not-sr-only"],
+			/**
+			* Forced Color Adjust
+			* @see https://tailwindcss.com/docs/forced-color-adjust
+			*/
+			"forced-color-adjust": [{ "forced-color-adjust": ["auto", "none"] }]
+		},
+		conflictingClassGroups: {
+			overflow: ["overflow-x", "overflow-y"],
+			overscroll: ["overscroll-x", "overscroll-y"],
+			inset: [
+				"inset-x",
+				"inset-y",
+				"start",
+				"end",
+				"top",
+				"right",
+				"bottom",
+				"left"
+			],
+			"inset-x": ["right", "left"],
+			"inset-y": ["top", "bottom"],
+			flex: [
+				"basis",
+				"grow",
+				"shrink"
+			],
+			gap: ["gap-x", "gap-y"],
+			p: [
+				"px",
+				"py",
+				"ps",
+				"pe",
+				"pt",
+				"pr",
+				"pb",
+				"pl"
+			],
+			px: ["pr", "pl"],
+			py: ["pt", "pb"],
+			m: [
+				"mx",
+				"my",
+				"ms",
+				"me",
+				"mt",
+				"mr",
+				"mb",
+				"ml"
+			],
+			mx: ["mr", "ml"],
+			my: ["mt", "mb"],
+			size: ["w", "h"],
+			"font-size": ["leading"],
+			"fvn-normal": [
+				"fvn-ordinal",
+				"fvn-slashed-zero",
+				"fvn-figure",
+				"fvn-spacing",
+				"fvn-fraction"
+			],
+			"fvn-ordinal": ["fvn-normal"],
+			"fvn-slashed-zero": ["fvn-normal"],
+			"fvn-figure": ["fvn-normal"],
+			"fvn-spacing": ["fvn-normal"],
+			"fvn-fraction": ["fvn-normal"],
+			"line-clamp": ["display", "overflow"],
+			rounded: [
+				"rounded-s",
+				"rounded-e",
+				"rounded-t",
+				"rounded-r",
+				"rounded-b",
+				"rounded-l",
+				"rounded-ss",
+				"rounded-se",
+				"rounded-ee",
+				"rounded-es",
+				"rounded-tl",
+				"rounded-tr",
+				"rounded-br",
+				"rounded-bl"
+			],
+			"rounded-s": ["rounded-ss", "rounded-es"],
+			"rounded-e": ["rounded-se", "rounded-ee"],
+			"rounded-t": ["rounded-tl", "rounded-tr"],
+			"rounded-r": ["rounded-tr", "rounded-br"],
+			"rounded-b": ["rounded-br", "rounded-bl"],
+			"rounded-l": ["rounded-tl", "rounded-bl"],
+			"border-spacing": ["border-spacing-x", "border-spacing-y"],
+			"border-w": [
+				"border-w-s",
+				"border-w-e",
+				"border-w-t",
+				"border-w-r",
+				"border-w-b",
+				"border-w-l"
+			],
+			"border-w-x": ["border-w-r", "border-w-l"],
+			"border-w-y": ["border-w-t", "border-w-b"],
+			"border-color": [
+				"border-color-s",
+				"border-color-e",
+				"border-color-t",
+				"border-color-r",
+				"border-color-b",
+				"border-color-l"
+			],
+			"border-color-x": ["border-color-r", "border-color-l"],
+			"border-color-y": ["border-color-t", "border-color-b"],
+			"scroll-m": [
+				"scroll-mx",
+				"scroll-my",
+				"scroll-ms",
+				"scroll-me",
+				"scroll-mt",
+				"scroll-mr",
+				"scroll-mb",
+				"scroll-ml"
+			],
+			"scroll-mx": ["scroll-mr", "scroll-ml"],
+			"scroll-my": ["scroll-mt", "scroll-mb"],
+			"scroll-p": [
+				"scroll-px",
+				"scroll-py",
+				"scroll-ps",
+				"scroll-pe",
+				"scroll-pt",
+				"scroll-pr",
+				"scroll-pb",
+				"scroll-pl"
+			],
+			"scroll-px": ["scroll-pr", "scroll-pl"],
+			"scroll-py": ["scroll-pt", "scroll-pb"],
+			touch: [
+				"touch-x",
+				"touch-y",
+				"touch-pz"
+			],
+			"touch-x": ["touch"],
+			"touch-y": ["touch"],
+			"touch-pz": ["touch"]
+		},
+		conflictingClassGroupModifiers: { "font-size": ["leading"] }
+	};
+};
+var twMerge = /*#__PURE__*/ createTailwindMerge(getDefaultConfig);
+//#endregion
+//#region src/lib/utils.ts
+function cn(...inputs) {
+	return twMerge(clsx(inputs));
+}
+//#endregion
+//#region src/components/ascension/sperm/spermPointer.ts
+/**
+* Module-level cursor state for swimmer attraction. No React state: the swim
+* scenes read it every frame inside their existing useFrame loop. Listeners are
+* passive, never call preventDefault and never capture the pointer, so
+* scrolling, clicks and hover are untouched.
+*
+* The OS prefers-reduced-motion setting is intentionally ignored here by
+* explicit product request (the user reported zero cursor response). Touch and
+* pen input is ignored so touch-only devices never attract.
+*/
+var spermPointer = {
+	/** Last known cursor position in viewport (client) CSS px. */
+	x: 0,
+	y: 0,
+	/** True while a fine (mouse) pointer is inside the window. */
+	active: false
+};
+/**
+* Live attraction state mirrored for the debug overlay. SpermField writes it
+* every frame: `enabled` is whether the pointer listeners are attached,
+* `strength` the eased 0..1 value and uCursorX/Y the layer-space cursor that
+* is fed to the shader.
+*/
+var spermAttractDebug = {
+	enabled: false,
+	strength: 0,
+	uCursorX: 0,
+	uCursorY: 0
+};
+/** Time constant (s) of the cursor smoothing that makes swimmers trail it. */
+var CURSOR_FOLLOW_SECONDS = .09;
+var EASE_IN_SECONDS = .25;
+var EASE_OUT_SECONDS = .8;
+var users = 0;
+var detach = null;
+function onMove(e) {
+	if (e.pointerType === "touch" || e.pointerType === "pen") return;
+	spermPointer.x = e.clientX;
+	spermPointer.y = e.clientY;
+	spermPointer.active = true;
+}
+function onLeave() {
+	spermPointer.active = false;
+}
+function onOut(e) {
+	if (e.relatedTarget !== null) return;
+	const edge = 1;
+	if (e.clientX <= edge || e.clientY <= edge || e.clientX >= window.innerWidth - edge || e.clientY >= window.innerHeight - edge) spermPointer.active = false;
+}
+function install() {
+	window.addEventListener("pointermove", onMove, { passive: true });
+	window.addEventListener("pointerout", onOut, { passive: true });
+	window.addEventListener("pointerleave", onLeave, { passive: true });
+	window.addEventListener("blur", onLeave, { passive: true });
+	document.documentElement.addEventListener("pointerleave", onLeave, { passive: true });
+	return () => {
+		window.removeEventListener("pointermove", onMove);
+		window.removeEventListener("pointerout", onOut);
+		window.removeEventListener("pointerleave", onLeave);
+		window.removeEventListener("blur", onLeave);
+		document.documentElement.removeEventListener("pointerleave", onLeave);
+		spermPointer.active = false;
+	};
+}
+/**
+* Registers one shared listener set (ref-counted across canvases). Returns the
+* teardown function; the listeners are removed when the last user detaches.
+*/
+function attachSpermPointer() {
+	if (users === 0) detach = install();
+	users++;
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		users--;
+		if (users === 0 && detach) {
+			detach();
+			detach = null;
+		}
+	};
+}
+/** True while at least one canvas keeps the pointer listeners attached. */
+function isSpermPointerAttached() {
+	return users > 0;
+}
+/** Eases a per-scene attraction strength toward 1 (cursor present) or 0. */
+function easePointerStrength(current, enabled, dt) {
+	const target = enabled && spermPointer.active ? 1 : 0;
+	const tau = target > current ? EASE_IN_SECONDS : EASE_OUT_SECONDS;
+	const next = current + (target - current) * (1 - Math.exp(-dt / tau));
+	return target === 0 && next < .001 ? 0 : next;
+}
+//#endregion
+//#region src/components/ascension/DebugOverlay.tsx
+/** Keep wheel/touch/pointer/key input inside the panel so the scroll engine ignores it. */
+var stop$1 = (e) => e.stopPropagation();
+var LIMITS = SPERM_SETTING_LIMITS;
+var LAYERS = ["far", "mid"];
+function SliderRow({ id, label, value, min, max, step, onChange, format, ocid }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		htmlFor: id,
+		className: "mb-1 flex justify-between gap-4",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "text-muted-foreground",
+			children: label
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("output", {
+			"data-testid": `${id}-value`,
+			className: "text-foreground tabular-nums",
+			children: format ? format(value) : value.toFixed(2)
+		})]
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+		id,
+		type: "range",
+		"data-testid": id,
+		"data-ocid": ocid ?? `${id.replace(/^debug-/, "debug.").replace(/-/g, "_")}.input`,
+		min,
+		max,
+		step,
+		value,
+		onChange: (e) => onChange(Number(e.target.value)),
+		className: "h-5 w-full cursor-pointer accent-accent"
+	})] });
+}
+function SwimmerControls() {
+	const density = useSpermSettings((s) => s.densityMultiplier);
+	const setDensity = useSpermSettings((s) => s.setDensityMultiplier);
+	const far = useSpermSettings((s) => s.populations.far);
+	const mid = useSpermSettings((s) => s.populations.mid);
+	const setPopulation = useSpermSettings((s) => s.setPopulation);
+	const speed = useSpermSettings((s) => s.swimSpeed);
+	const setSpeed = useSpermSettings((s) => s.setSwimSpeed);
+	const size = useSpermSettings((s) => s.sizeScale);
+	const setSize = useSpermSettings((s) => s.setSizeScale);
+	const parallax = useSpermSettings((s) => s.parallaxStrength);
+	const setParallax = useSpermSettings((s) => s.setParallaxStrength);
+	const paused = useSpermSettings((s) => s.paused);
+	const togglePaused = useSpermSettings((s) => s.togglePaused);
+	const reset = useSpermSettings((s) => s.reset);
+	const populations = {
+		far,
+		mid
+	};
+	const [popMin, popMax] = LIMITS.population;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "space-y-2",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
+				id: "debug-sperm-density",
+				label: "total density",
+				value: density,
+				min: LIMITS.densityMultiplier[0],
+				max: LIMITS.densityMultiplier[1],
+				step: .05,
+				onChange: setDensity
+			}),
+			LAYERS.map((layer) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
+				id: `debug-sperm-pop-${layer}`,
+				label: `${layer} population`,
+				value: populations[layer],
+				min: popMin,
+				max: popMax,
+				step: .05,
+				onChange: (v) => setPopulation(layer, v)
+			}, layer)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
+				id: "debug-sperm-speed",
+				label: "swim speed",
+				value: speed,
+				min: LIMITS.swimSpeed[0],
+				max: LIMITS.swimSpeed[1],
+				step: .05,
+				onChange: setSpeed
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
+				id: "debug-sperm-size",
+				label: "swimmer size",
+				value: size,
+				min: LIMITS.sizeScale[0],
+				max: LIMITS.sizeScale[1],
+				step: .05,
+				onChange: setSize
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
+				id: "debug-sperm-parallax",
+				label: "parallax strength",
+				value: parallax,
+				min: LIMITS.parallaxStrength[0],
+				max: LIMITS.parallaxStrength[1],
+				step: .05,
+				onChange: setParallax
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex gap-2 pt-1",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: togglePaused,
+					"aria-pressed": paused,
+					"data-testid": "debug-sperm-pause",
+					"data-ocid": "debug.sperm_pause.toggle",
+					className: cn("h-7 flex-1 rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", paused ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
+					children: paused ? "Resume" : "Pause"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: reset,
+					"data-testid": "debug-sperm-reset",
+					"data-ocid": "debug.sperm_reset.button",
+					className: "h-7 flex-1 rounded-sm border border-foreground/15 px-2 uppercase tracking-[0.15em] text-muted-foreground outline-none transition-smooth hover:border-foreground/40 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+					children: "Reset"
+				})]
+			})
+		]
+	});
+}
+function CountReadout({ label, testId, layer }) {
+	const count = useSpermSettings((s) => s.visibleCount[layer]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex justify-between gap-4",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
+			className: "text-muted-foreground",
+			children: label
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+			"data-testid": testId,
+			className: "text-foreground tabular-nums",
+			children: count
+		})]
+	});
+}
+function FpsReadout() {
+	const fps = useSpermSettings((s) => s.fps);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex justify-between gap-4",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
+			className: "text-muted-foreground",
+			children: "fps"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+			"data-testid": "debug-sperm-fps",
+			className: "text-foreground tabular-nums",
+			children: Math.round(fps)
+		})]
+	});
+}
+function SwimmerSection() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		"aria-labelledby": "debug-swimmers-heading",
+		"data-testid": "debug-swimmers",
+		"data-ocid": "debug.swimmers.section",
+		className: "mt-4 border-t border-border pt-3",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				id: "debug-swimmers-heading",
+				className: "mb-2 uppercase tracking-[0.2em] text-accent",
+				children: "Swimmers"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SwimmerControls, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", {
+				className: "mt-3 space-y-1 border-t border-border pt-3",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CountReadout, {
+						label: "visible",
+						testId: "debug-sperm-count",
+						layer: "total"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CountReadout, {
+						label: "· far",
+						testId: "debug-sperm-count-far",
+						layer: "far"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CountReadout, {
+						label: "· mid",
+						testId: "debug-sperm-count-mid",
+						layer: "mid"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FpsReadout, {})
+				]
+			})
+		]
+	});
+}
+var fmtPx = (v) => `${v.toFixed(2)} px`;
+var fmtX = (v) => `${v.toFixed(2)}x`;
+var fmtInt = (v) => `${Math.round(v)} px`;
+var fmtMs = (v) => `${Math.round(v)} ms`;
+var fmtPercent = (v) => `${Math.round(v * 100)}%`;
+/** Restores visual, aquarium and race settings and the Parallax X multiplier. */
+function resetAllDebugSettings() {
+	resetVisualSettings();
+	resetRaceSettings();
+	useSpermSettings.getState().reset();
+	useAscensionStore.getState().setParallaxMultiplier(ASCENSION_CONFIG.parallaxMultiplier);
+}
+function VisualSlider({ id, label, settingKey, format }) {
+	const value = useVisualSettings((s) => s[settingKey]);
+	const { min, max, step } = VISUAL_SETTING_LIMITS[settingKey];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
+		id,
+		label,
+		value,
+		min,
+		max,
+		step,
+		format,
+		onChange: (v) => setVisualSetting(settingKey, v)
+	});
+}
+function VisualGroup({ id, title, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		"aria-labelledby": `${id}-heading`,
+		"data-testid": id,
+		"data-ocid": `${id.replace(/^debug-/, "debug.").replace(/-/g, "_")}.section`,
+		className: "mt-4 border-t border-border pt-3",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			id: `${id}-heading`,
+			className: "mb-2 uppercase tracking-[0.2em] text-accent",
+			children: title
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "space-y-2",
+			children
+		})]
+	});
+}
+function RaceSlider({ id, ocid, label, settingKey, format }) {
+	const value = useRaceSettings((s) => s[settingKey]);
+	const { min, max, step } = RACE_SETTING_LIMITS[settingKey];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
+		id,
+		ocid,
+		label: `${label} (def ${format(RACE_DEFAULTS[settingKey])})`,
+		value,
+		min,
+		max,
+		step,
+		format,
+		onChange: (v) => setRaceSetting(settingKey, v)
+	});
+}
+var fmtSec = (v) => `${Math.round(v)} s`;
+var fmtRaceX = (v) => `${v.toFixed(2)}x`;
+var fmtPerSec = (v) => `${v.toFixed(2)}/s`;
+function RaceSection() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
+		id: "debug-race",
+		title: "Race",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				"data-testid": "debug-race-note",
+				"data-ocid": "debug.race.note",
+				className: "text-muted-foreground/80",
+				children: "Applies on next race"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-duration",
+				ocid: "debug.race.duration",
+				label: "Race duration",
+				settingKey: "raceDurationSec",
+				format: fmtSec
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-acceleration",
+				ocid: "debug.race.acceleration",
+				label: "Acceleration",
+				settingKey: "acceleration",
+				format: fmtRaceX
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-steering",
+				ocid: "debug.race.steering",
+				label: "Steering sensitivity",
+				settingKey: "steeringSensitivity",
+				format: fmtRaceX
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-drag",
+				ocid: "debug.race.drag",
+				label: "Drag",
+				settingKey: "drag",
+				format: fmtRaceX
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-boost-strength",
+				ocid: "debug.race.boost_strength",
+				label: "Boost strength",
+				settingKey: "boostStrength",
+				format: fmtRaceX
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-boost-regen",
+				ocid: "debug.race.boost_regen",
+				label: "Boost regeneration",
+				settingKey: "boostRegen",
+				format: fmtPerSec
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-boost-drain",
+				ocid: "debug.race.boost_drain",
+				label: "Boost drain",
+				settingKey: "boostDrain",
+				format: fmtPerSec
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSlider, {
+				id: "debug-race-obstacle-density",
+				ocid: "debug.race.obstacle_density",
+				label: "Obstacle density",
+				settingKey: "obstacleDensity",
+				format: fmtRaceX
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: resetRaceSettings,
+				"data-testid": "debug-race-reset",
+				"data-ocid": "debug.race.reset",
+				className: "h-7 w-full rounded-sm border border-foreground/15 px-2 uppercase tracking-[0.15em] text-muted-foreground outline-none transition-smooth hover:border-foreground/40 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+				children: "Reset race settings"
+			})
+		]
+	});
+}
+function LogoHoverToggle() {
+	const enabled = useVisualSettings((s) => s.logoHoverEnabled);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		onClick: () => setVisualSetting("logoHoverEnabled", !enabled),
+		"aria-pressed": enabled,
+		"data-testid": "debug-logo-hover",
+		"data-ocid": "debug.logo_hover.toggle",
+		className: cn("flex h-7 w-full items-center justify-between gap-2 rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", enabled ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "truncate",
+			children: "Enable Inflated Logo Hover"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-testid": "debug-logo-hover-state",
+			children: enabled ? "ON" : "OFF"
+		})]
+	});
+}
+function LivingLogoToggle() {
+	const enabled = useVisualSettings((s) => s.livingLogoEnabled);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		onClick: () => setVisualSetting("livingLogoEnabled", !enabled),
+		"aria-pressed": enabled,
+		"data-testid": "debug-living-logo",
+		"data-ocid": "debug.living_logo.toggle",
+		className: cn("flex h-7 w-full items-center justify-between gap-2 rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", enabled ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "truncate",
+			children: "Living Logo Animation"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-testid": "debug-living-logo-state",
+			children: enabled ? "ON" : "OFF"
+		})]
+	});
+}
+function VisualSettingsSections() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
+			id: "debug-visual-chart",
+			title: "30-DAY CHART",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+				id: "debug-chart-line-width",
+				label: "Chart line width",
+				settingKey: "chartLineWidth",
+				format: fmtPx
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+				id: "debug-chart-glow",
+				label: "Chart glow intensity",
+				settingKey: "chartGlowIntensity",
+				format: fmtX
+			})]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
+			id: "debug-visual-timeline",
+			title: "MAIN ERECTION TIMELINE",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-timeline-line-width",
+					label: "Timeline line width",
+					settingKey: "timelineLineWidth",
+					format: fmtPx
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-timeline-tick",
+					label: "Tick thickness",
+					settingKey: "timelineTickThickness",
+					format: fmtPx
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-timeline-marker-scale",
+					label: "Milestone dot/star size",
+					settingKey: "timelineMarkerScale",
+					format: fmtX
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-timeline-label-scale",
+					label: "Timeline label font size",
+					settingKey: "timelineLabelScale",
+					format: fmtX
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-timeline-current-scale",
+					label: "Current-level marker size",
+					settingKey: "timelineCurrentMarkerScale",
+					format: fmtX
+				})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
+			id: "debug-visual-challenge-cards",
+			title: "Challenge cards",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-challenge-card-scale",
+					label: "Card scale",
+					settingKey: "challengeCardScale",
+					format: fmtX
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-challenge-card-spacing",
+					label: "Card spacing",
+					settingKey: "challengeCardSpacing",
+					format: fmtInt
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-challenge-connector-length",
+					label: "Connector length",
+					settingKey: "challengeConnectorLength",
+					format: fmtInt
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-challenge-card-parallax",
+					label: "Card parallax",
+					settingKey: "challengeCardParallax",
+					format: fmtX
+				})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
+			id: "debug-visual-logo",
+			title: "INFLATED LOGO",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogoHoverToggle, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-logo-crossfade",
+					label: "Logo Crossfade Duration",
+					settingKey: "logoCrossfadeMs",
+					format: fmtMs
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LivingLogoToggle, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-living-logo-intensity",
+					label: "Living Logo Motion Intensity",
+					settingKey: "livingLogoIntensity",
+					format: fmtX
+				})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
+			id: "debug-visual-erection-meter",
+			title: "Erection meter",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-meter-thickness",
+					label: "Track thickness",
+					settingKey: "meterThickness",
+					format: fmtInt
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-meter-handle-size",
+					label: "Handle size",
+					settingKey: "meterHandleSize",
+					format: fmtInt
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-meter-opacity",
+					label: "Meter opacity",
+					settingKey: "meterOpacity",
+					format: fmtX
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
+					id: "debug-meter-unfilled-opacity",
+					label: "Unfilled Track Opacity",
+					settingKey: "meterUnfilledOpacity",
+					format: fmtPercent
+				})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RaceSection, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			onClick: resetAllDebugSettings,
+			"data-testid": "debug-reset-visual",
+			"data-ocid": "debug.reset_visual.button",
+			className: "mt-4 h-7 w-full rounded-sm border border-foreground/15 px-2 uppercase tracking-[0.15em] text-muted-foreground outline-none transition-smooth hover:border-foreground/40 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+			children: "Reset to Defaults"
+		})
+	] });
+}
+var DIAG_INTERVAL_MS = 100;
+var EXAGGERATED_BLUR = 4;
+var f = (n, digits = 3) => n.toFixed(digits);
+/** Reads every live source outside React's render path; only this section re-renders at ~10Hz. */
+function readDiagnostics() {
+	const s = useAscensionStore.getState();
+	const vh = window.innerHeight;
+	const pxPerSec = progressVelocityToPxPerSec(s.velocity, vh);
+	const effectiveBlur = s.blur * ASCENSION_CONFIG.timelineBlurPx * s.blurBoost;
+	const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const coarse = window.matchMedia("(pointer: coarse)").matches;
+	return [
+		[
+			"wheel deltaY",
+			"diag-wheel-delta-y",
+			f(s.lastWheel.deltaY, 2)
+		],
+		[
+			"wheel deltaMode",
+			"diag-wheel-delta-mode",
+			String(s.lastWheel.deltaMode)
+		],
+		[
+			"wheel px",
+			"diag-wheel-px",
+			f(s.lastWheel.px, 2)
+		],
+		[
+			"target",
+			"diag-target",
+			f(s.target, 5)
+		],
+		[
+			"animated progress",
+			"diag-progress",
+			f(s.progress, 5)
+		],
+		[
+			"target - progress",
+			"diag-lead",
+			f(s.target - s.progress, 5)
+		],
+		[
+			"velocity (progress/s)",
+			"diag-velocity",
+			f(s.velocity, 4)
+		],
+		[
+			"velocity (px/s)",
+			"diag-velocity-px",
+			f(pxPerSec, 1)
+		],
+		[
+			"cursor x, y",
+			"diag-cursor",
+			`${f(spermPointer.x, 0)}, ${f(spermPointer.y, 0)}`
+		],
+		[
+			"cursor active",
+			"diag-cursor-active",
+			String(spermPointer.active)
+		],
+		[
+			"uCursor x, y",
+			"diag-ucursor",
+			`${f(spermAttractDebug.uCursorX, 1)}, ${f(spermAttractDebug.uCursorY, 1)}`
+		],
+		[
+			"attract strength",
+			"diag-attract-strength",
+			f(spermAttractDebug.strength)
+		],
+		[
+			"attracted swimmers",
+			"diag-attracted",
+			String(s.attractedCount)
+		],
+		[
+			"blur strength (0..1)",
+			"diag-blur",
+			f(s.blur)
+		],
+		[
+			"blur boost",
+			"diag-blur-boost",
+			`${f(s.blurBoost, 1)}x`
+		],
+		[
+			"effective blur px",
+			"diag-blur-px",
+			f(effectiveBlur, 2)
+		],
+		[
+			"autoscroll active",
+			"diag-autoscroll",
+			String(s.autoscroll.active)
+		],
+		[
+			"autoscroll offsetY",
+			"diag-autoscroll-offset",
+			f(s.autoscroll.offsetY, 1)
+		],
+		[
+			"prefers-reduced-motion",
+			"diag-reduced-motion",
+			String(reduced)
+		],
+		[
+			"(pointer: coarse)",
+			"diag-pointer-coarse",
+			String(coarse)
+		],
+		[
+			"attract enabled",
+			"diag-attract-enabled",
+			String(spermAttractDebug.enabled)
+		]
+	];
+}
+function DiagnosticsSection() {
+	const [rows, setRows] = (0, import_react.useState)(readDiagnostics);
+	const exaggerated = useAscensionStore((s) => s.blurBoost) > 1;
+	(0, import_react.useEffect)(() => {
+		const id = window.setInterval(() => setRows(readDiagnostics()), DIAG_INTERVAL_MS);
+		return () => window.clearInterval(id);
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		"aria-labelledby": "debug-diagnostics-heading",
+		"data-testid": "debug-diagnostics",
+		"data-ocid": "debug.diagnostics.section",
+		className: "mb-4 border-b border-border pb-3",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				id: "debug-diagnostics-heading",
+				className: "mb-2 uppercase tracking-[0.2em] text-accent",
+				children: "TEMPORARY DIAGNOSTICS"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
+				className: "space-y-1",
+				children: rows.map(([label, id, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex justify-between gap-3",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
+						className: "text-muted-foreground",
+						children: label
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+						"data-testid": id,
+						className: "text-foreground tabular-nums",
+						children: value
+					})]
+				}, id))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: () => useAscensionStore.getState().setBlurBoost(exaggerated ? 1 : EXAGGERATED_BLUR),
+				"aria-pressed": exaggerated,
+				"data-testid": "debug-exaggerate-blur",
+				"data-ocid": "debug.exaggerate_blur.toggle",
+				className: cn("mt-3 h-7 w-full rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", exaggerated ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
+				children: "Exaggerate blur · TEMPORARY"
+			})
+		]
+	});
+}
+function DebugOverlay({ open, snapshot, target, onToggle }) {
+	const multiplier = useAscensionStore((s) => s.parallaxMultiplier);
+	const setMultiplier = useAscensionStore((s) => s.setParallaxMultiplier);
+	const rows = [
+		[
+			"progress",
+			"debug-progress",
+			snapshot.progress.toFixed(4)
+		],
+		[
+			"target",
+			"debug-target",
+			target.toFixed(4)
+		],
+		[
+			"frame",
+			"debug-frame",
+			formatFrame(snapshot.frame)
+		],
+		[
+			"market cap",
+			"debug-mc",
+			formatMcFull(snapshot.mc)
+		],
+		[
+			"timeline offset",
+			"debug-timeline-offset",
+			`${snapshot.timelineOffset.toFixed(1)}px`
+		],
+		[
+			"parallax offset",
+			"debug-parallax-offset",
+			`${snapshot.parallaxOffset.toFixed(1)}px`
+		]
+	];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		onClick: onToggle,
+		"aria-pressed": open,
+		"aria-label": "Toggle debug overlay (D)",
+		"data-testid": "debug-toggle",
+		"data-ocid": "debug.toggle",
+		className: cn("fixed bottom-9 left-4 z-50 flex h-8 items-center gap-2 rounded-sm border px-2.5 font-mono text-[10px] uppercase tracking-[0.2em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring md:left-6", open ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bug, {
+				className: "h-3 w-3",
+				strokeWidth: 1.25
+			}),
+			"Debug ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "text-muted-foreground/60",
+				children: "[D]"
+			})
+		]
+	}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		"data-testid": "debug-overlay",
+		"data-ocid": "debug.panel",
+		onWheel: stop$1,
+		onTouchStart: stop$1,
+		onTouchMove: stop$1,
+		onTouchEnd: stop$1,
+		onPointerDown: stop$1,
+		onPointerMove: stop$1,
+		onKeyDown: stop$1,
+		className: "pointer-events-auto fixed left-4 top-16 z-50 max-h-[calc(100dvh-7rem)] w-72 animate-fade-in overflow-y-auto rounded-sm border border-border bg-background/85 p-4 font-mono text-[11px] backdrop-blur md:left-6",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DiagnosticsSection, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "mb-3 uppercase tracking-[0.2em] text-accent",
+				children: "Ascension debug"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
+				className: "space-y-1.5",
+				children: rows.map(([label, id, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex justify-between gap-4",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
+						className: "text-muted-foreground",
+						children: label
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+						"data-testid": id,
+						className: "text-foreground tabular-nums",
+						children: value
+					})]
+				}, id))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-4 border-t border-border pt-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					htmlFor: "debug-parallax-multiplier",
+					className: "mb-2 flex justify-between gap-4",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-muted-foreground",
+						children: "parallax ×"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("output", {
+						"data-testid": "debug-parallax-multiplier-value",
+						className: "text-foreground tabular-nums",
+						children: multiplier.toFixed(2)
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					id: "debug-parallax-multiplier",
+					type: "range",
+					"data-testid": "debug-parallax-multiplier",
+					"data-ocid": "debug.parallax_multiplier.input",
+					min: ASCENSION_CONFIG.parallaxMultiplierMin,
+					max: ASCENSION_CONFIG.parallaxMultiplierMax,
+					step: .25,
+					value: multiplier,
+					onChange: (e) => setMultiplier(Number(e.target.value)),
+					className: "h-6 w-full cursor-pointer accent-accent"
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SwimmerSection, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSettingsSections, {})
+		]
+	})] });
+}
+//#endregion
+//#region src/lib/ascension/overscroll.ts
+/**
+* Elastic end-of-timeline overscroll. Purely visual and non-persistent: input
+* that the clamped controller discards at $0 / $10M is fed in as signed pixels
+* (positive = tried to ascend past the top, content eases down; negative =
+* tried to descend past the bottom, content eases up). The accumulated pull is
+* mapped through a rubber-band curve for display, and once input stops it
+* returns to zero on a critically damped spring (no bounce). It never touches
+* progress or target; `stepScrollFrame` advances it once per frame.
+*/
+var state = {
+	/** Input (px) received since the last step. */
+	incoming: 0,
+	/** Accumulated pull (px, signed) and its velocity (px/s). */
+	pull: 0,
+	velocity: 0
+};
+var REST_PULL = .05;
+var REST_VELOCITY = .5;
+/** Rubber-band curve: ever-increasing resistance, asymptote at overscrollMaxPx. */
+function rubberBand(pull) {
+	const max = ASCENSION_CONFIG.overscrollMaxPx;
+	const abs = Math.abs(pull);
+	return Math.sign(pull) * max * (1 - 1 / (abs / ASCENSION_CONFIG.overscrollPullScale + 1));
+}
+/** Queues signed excess input (px) the controller could not apply at a boundary. */
+function addOverscrollInput(px) {
+	if (!ASCENSION_CONFIG.overscrollEnabled || !Number.isFinite(px) || px === 0) return;
+	state.incoming += px;
+}
+/** True when there is no pull, velocity or queued input left to animate. */
+function isOverscrollResting() {
+	return state.incoming === 0 && state.pull === 0 && state.velocity === 0;
+}
+/** Clears all overscroll state (controller teardown). */
+function resetOverscroll() {
+	state.incoming = 0;
+	state.pull = 0;
+	state.velocity = 0;
+}
+/** Advances the overscroll by `dt` seconds and returns the display offset in px. */
+function stepOverscroll(dt) {
+	if (!ASCENSION_CONFIG.overscrollEnabled) return 0;
+	if (state.incoming !== 0) {
+		const next = state.pull + state.incoming;
+		state.pull = Math.max(-ASCENSION_CONFIG.overscrollMaxPull, Math.min(ASCENSION_CONFIG.overscrollMaxPull, next));
+		state.incoming = 0;
+		state.velocity = 0;
+	} else if (state.pull !== 0 || state.velocity !== 0) {
+		const w = ASCENSION_CONFIG.overscrollFrequency;
+		const e = Math.exp(-w * dt);
+		const p0 = state.pull;
+		const v0 = state.velocity;
+		const b = v0 + w * p0;
+		state.pull = (p0 + b * dt) * e;
+		state.velocity = (v0 - w * b * dt) * e;
+		if (Math.abs(state.pull) < REST_PULL && Math.abs(state.velocity) < REST_VELOCITY) {
+			state.pull = 0;
+			state.velocity = 0;
+		}
+	}
+	return rubberBand(state.pull);
+}
+//#endregion
+//#region src/hooks/useAscensionController.ts
+var LINE_HEIGHT_PX = 16;
+/** Elements whose middle-click must keep working (fields, links, buttons, open panels). */
+var AUTOSCROLL_IGNORE = "input, textarea, select, button, a[href], [contenteditable=\"\"], [contenteditable=\"true\"], [role=\"dialog\"], [role=\"button\"], [data-ocid=\"challenge.dialog\"], [data-ocid=\"debug.panel\"], [data-ocid=\"timeline.cluster.list\"]";
+/** Timeline preview cards are buttons, but middle-click autoscroll must still start over them. */
+var AUTOSCROLL_EXEMPT = "[data-timeline-card]";
+function ignoresAutoscroll(el) {
+	if (!(el instanceof Element)) return false;
+	if (el.closest(AUTOSCROLL_EXEMPT) !== null) return false;
+	return el.closest(AUTOSCROLL_IGNORE) !== null;
+}
+function isEditable(el) {
+	if (!(el instanceof HTMLElement)) return false;
+	return el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT";
+}
+/**
+* The one spring integrator. Wheel/touch/keys only move `target`; this chases
+* it with a single damped spring in fixed sub-steps and publishes ONE snapshot
+* per displayed frame (progress, target, smoothed velocity). There is no motion
+* blur: the published blur is always 0.
+* Every consumer (DOM layers via store subscriptions, both swimmer canvases in
+* their frame callbacks) reads that snapshot, so they all show the same
+* progress. `stepScrollFrame` is idempotent per frame timestamp: whichever
+* frame callback runs first (the controller's rAF or the canvases' global
+* effect) advances the simulation, the rest reuse the result.
+*/
+var sim = {
+	active: false,
+	/** Spring velocity (progress/s). */
+	v: 0,
+	/** Low-passed signed velocity published to the store. */
+	vSmooth: 0,
+	/** Wheel impulses (progress units, signed) not yet released into the target. */
+	pending: 0,
+	/** Middle-click autoscroll running, and the cursor offset (px) it follows. */
+	autoOn: false,
+	autoOffset: 0,
+	/** Offset last published to the store. */
+	autoPublished: 0,
+	/** Timestamp (ms) of the previous step; 0 = asleep. */
+	last: 0,
+	/** Timestamp (ms) of the frame already stepped. */
+	frame: Number.NEGATIVE_INFINITY
+};
+/**
+* True while a race exists AND MISSION is shown (counting down, running or
+* showing its result): the race loop owns the camera, so the browse controller
+* ignores all input and never writes progress. A race paused on another tab
+* does not drive the camera, so ERECTION can still be browsed.
+*/
+function raceOwnsCamera() {
+	return useRaceStore.getState().status !== "idle" && useSpatialNavStore.getState().mainSection === "mission";
+}
+function resetSim() {
+	sim.active = false;
+	sim.v = 0;
+	sim.vSmooth = 0;
+	sim.pending = 0;
+	sim.autoOn = false;
+	sim.autoOffset = 0;
+	sim.autoPublished = 0;
+	sim.last = 0;
+	sim.frame = Number.NEGATIVE_INFINITY;
+	resetOverscroll();
+}
+/** Parks the camera where it is: target = progress, no velocity or overscroll. */
+function restAtProgress() {
+	const store = useAscensionStore.getState();
+	store.advance(store.progress, store.progress, 0, 0, 0);
+}
+/**
+* Feeds the input a boundary discarded (progress units, signed: positive =
+* past $10M) into the visual-only elastic overscroll.
+*/
+function feedOverscroll(excess) {
+	if (excess !== 0) addOverscrollInput(excess * ASCENSION_CONFIG.totalScrollDistance);
+}
+/** Signed progress velocity (progress/s) for an autoscroll cursor offset. */
+function autoscrollVelocity(offsetY) {
+	const t = clamp01$1((Math.abs(offsetY) - ASCENSION_CONFIG.autoscrollDeadZone) / ASCENSION_CONFIG.autoscrollFullOffset);
+	return -Math.sign(offsetY) * t ** 1.5 * ASCENSION_CONFIG.autoscrollMaxSpeed;
+}
+/** The JBBJ tab (no overlay): wheel, touch and keys drive the shared vertical camera. */
+function onJbbj() {
+	return useSpatialNavStore.getState().section === "jbbj";
+}
+/** Keys that glide the camera on JBBJ: +1 toward the information section, -1 back. */
+var JBBJ_KEY_DIRECTION = {
+	ArrowDown: 1,
+	PageDown: 1,
+	End: 1,
+	ArrowUp: -1,
+	PageUp: -1,
+	Home: -1
+};
+/**
+* JBBJ camera step: scrolling down glides to the information section, scrolling
+* up glides back to the title. Scrolling up from the title never enters the
+* MISSION/ERECTION slot. Input takes over from any automatic travel in
+* progress: an opposite direction re-targets from the current position and
+* velocity (no snap); the same direction keeps the glide running.
+*/
+function jbbjCameraStep(direction) {
+	const goal = direction > 0 ? CAMERA_ANCHORS.info : CAMERA_ANCHORS.jbbj;
+	if (getCameraTarget() === goal) return;
+	goToCameraTarget(goal, { source: "input" });
+}
+/** Advances the scroll simulation to the frame at `now` (ms); no-op if asleep. */
+function stepScrollFrame(now) {
+	if (!sim.active || now <= sim.frame + .5) return;
+	if (raceOwnsCamera()) {
+		resetSim();
+		return;
+	}
+	sim.frame = now;
+	const store = useAscensionStore.getState();
+	const dt = Math.min(Math.max(sim.last ? (now - sim.last) / 1e3 : 1 / 60, 0), ASCENSION_CONFIG.springMaxDt);
+	sim.last = now;
+	let t = store.target;
+	let x = store.progress;
+	let v = sim.v;
+	if (sim.pending !== 0) {
+		const release = sim.pending * (1 - Math.exp(-dt / ASCENSION_CONFIG.wheelDrainTime));
+		const next = t + release;
+		const before = t;
+		t = clamp01$1(next);
+		if (next !== t) feedOverscroll(sim.pending - (t - before));
+		sim.pending = next === t ? sim.pending - release : 0;
+		if (Math.abs(sim.pending) < 1e-6) sim.pending = 0;
+	}
+	if (sim.autoOn) {
+		const rawAuto = t + autoscrollVelocity(sim.autoOffset) * dt;
+		t = clamp01$1(rawAuto);
+		feedOverscroll(rawAuto - t);
+	}
+	const omega = ASCENSION_CONFIG.springFrequency;
+	const zeta = ASCENSION_CONFIG.springDamping;
+	const steps = Math.max(1, Math.ceil(dt / ASCENSION_CONFIG.springSubStep));
+	const h = dt / steps;
+	for (let i = 0; i < steps; i++) {
+		v += (omega * omega * (t - x) - 2 * zeta * omega * v) * h;
+		x += v * h;
+		if (x < 0) {
+			x = 0;
+			if (v < 0) v = 0;
+		} else if (x > 1) {
+			x = 1;
+			if (v > 0) v = 0;
+		}
+	}
+	sim.vSmooth += (v - sim.vSmooth) * (1 - Math.exp(-dt / ASCENSION_CONFIG.velocitySmoothing));
+	const overscroll = stepOverscroll(dt);
+	if (sim.pending === 0 && !sim.autoOn && isOverscrollResting() && Math.abs(t - x) < ASCENSION_CONFIG.springRestDelta && Math.abs(v) < ASCENSION_CONFIG.springRestVelocity) {
+		x = t;
+		v = 0;
+		sim.vSmooth = 0;
+		sim.active = false;
+		sim.last = 0;
+	}
+	sim.v = v;
+	store.advance(x, t, sim.vSmooth, 0, overscroll);
+	publishAutoOffset();
+}
+/** Publishes the autoscroll cursor offset at most once per frame, only on change. */
+function publishAutoOffset() {
+	if (!sim.autoOn || sim.autoOffset === sim.autoPublished) return;
+	sim.autoPublished = sim.autoOffset;
+	useAscensionStore.getState().setAutoscroll({ offsetY: sim.autoOffset });
+}
+/**
+* Wires wheel, touch and keyboard input into the single progress store and
+* runs the spring loop. The page itself never scrolls.
+*/
+function useAscensionController() {
+	(0, import_react.useEffect)(() => {
+		const { nudge, setTarget, toggleDebug, setLastWheel, setAutoscroll } = useAscensionStore.getState();
+		resetSim();
+		let raf = 0;
+		function tick(now) {
+			raf = 0;
+			stepScrollFrame(now);
+			if (sim.active && !raf) raf = requestAnimationFrame(tick);
+		}
+		const start = () => {
+			sim.active = true;
+			if (!raf) raf = requestAnimationFrame(tick);
+		};
+		const unsubscribe = useAscensionStore.subscribe((s, prev) => {
+			if (s.target !== prev.target && !raceOwnsCamera()) start();
+		});
+		useAscensionStore.getState().setRaceStarted(raceOwnsCamera());
+		const unsubscribeRace = useRaceStore.subscribe((s, prev) => {
+			if (s.status !== prev.status) useAscensionStore.getState().setRaceStarted(s.status !== "idle");
+			const was = prev.status !== "idle";
+			const now = s.status !== "idle";
+			if (s.status === prev.status && s.runId === prev.runId) return;
+			if (now && (!was || s.runId !== prev.runId)) {
+				stopAutoscroll();
+				resetSim();
+				restAtProgress();
+			} else if (!now && was) {
+				resetSim();
+				restAtProgress();
+			}
+		});
+		const onWheel = (e) => {
+			e.preventDefault();
+			const unit = e.deltaMode === 1 ? LINE_HEIGHT_PX : e.deltaMode === 2 ? window.innerHeight : 1;
+			if (onJbbj()) {
+				const raw = e.deltaY * unit;
+				if (Math.abs(raw) >= CAMERA_CONFIG.wheelThresholdPx) jbbjCameraStep(raw > 0 ? 1 : -1);
+				return;
+			}
+			if (raceOwnsCamera()) return;
+			setLastWheel({
+				deltaY: e.deltaY,
+				deltaMode: e.deltaMode,
+				px: e.deltaY * unit
+			});
+			const d = -Math.max(-ASCENSION_CONFIG.wheelMaxDelta, Math.min(ASCENSION_CONFIG.wheelMaxDelta, e.deltaY * unit)) / ASCENSION_CONFIG.totalScrollDistance;
+			if (d === 0) return;
+			if (sim.pending * d < 0) sim.pending = 0;
+			sim.pending = Math.max(-ASCENSION_CONFIG.wheelMaxPending, Math.min(ASCENSION_CONFIG.wheelMaxPending, sim.pending + d));
+			start();
+		};
+		const prevCursor = document.body.style.cursor;
+		const stopAutoscroll = () => {
+			if (!sim.autoOn) return;
+			sim.autoOn = false;
+			sim.autoOffset = 0;
+			sim.autoPublished = 0;
+			document.body.style.cursor = prevCursor;
+			setAutoscroll({
+				active: false,
+				offsetY: 0
+			});
+		};
+		const onPointerDown = (e) => {
+			if (raceOwnsCamera()) return;
+			if (sim.autoOn) {
+				if (e.button === 1) e.preventDefault();
+				stopAutoscroll();
+				return;
+			}
+			if (e.button !== 1 || e.pointerType !== "mouse") return;
+			if (ignoresAutoscroll(e.target)) return;
+			e.preventDefault();
+			sim.autoOn = true;
+			sim.autoOffset = 0;
+			sim.autoPublished = 0;
+			document.body.style.cursor = "ns-resize";
+			setAutoscroll({
+				active: true,
+				anchorX: e.clientX,
+				anchorY: e.clientY,
+				offsetY: 0
+			});
+			start();
+		};
+		const onPointerMove = (e) => {
+			if (!sim.autoOn) return;
+			sim.autoOffset = e.clientY - useAscensionStore.getState().autoscroll.anchorY;
+		};
+		const suppressMiddle = (e) => {
+			if (e.button !== 1 || ignoresAutoscroll(e.target)) return;
+			e.preventDefault();
+		};
+		const onWindowLeave = () => stopAutoscroll();
+		const pushNudge = (delta) => {
+			const raw = useAscensionStore.getState().target + delta;
+			const excess = raw - clamp01$1(raw);
+			nudge(delta);
+			if (excess !== 0) {
+				feedOverscroll(excess);
+				start();
+			}
+		};
+		let touchY = null;
+		let touchStartY = null;
+		let touchTriggered = false;
+		const onTouchStart = (e) => {
+			touchY = null;
+			touchTriggered = false;
+			if (raceOwnsCamera() && !onJbbj()) return;
+			touchY = e.touches[0]?.clientY ?? null;
+			touchStartY = touchY;
+		};
+		const onTouchMove = (e) => {
+			if (onJbbj()) {
+				const y = e.touches[0]?.clientY;
+				if (touchStartY === null || y === void 0) return;
+				if (e.cancelable) e.preventDefault();
+				if (!touchTriggered && Math.abs(touchStartY - y) >= CAMERA_CONFIG.touchThresholdPx) {
+					touchTriggered = true;
+					jbbjCameraStep(touchStartY - y > 0 ? 1 : -1);
+				}
+				return;
+			}
+			if (raceOwnsCamera()) {
+				touchY = null;
+				return;
+			}
+			const y = e.touches[0]?.clientY;
+			if (touchY === null || y === void 0) return;
+			if (e.cancelable) e.preventDefault();
+			const delta = (touchY - y) * ASCENSION_CONFIG.touchMultiplier / ASCENSION_CONFIG.totalScrollDistance;
+			pushNudge(delta);
+			touchY = y;
+		};
+		const onTouchEnd = () => {
+			touchY = null;
+		};
+		const onKey = (e) => {
+			if (raceOwnsCamera()) return;
+			if (e.key === "Escape") {
+				stopAutoscroll();
+				return;
+			}
+			if (e.metaKey || e.ctrlKey || e.altKey || isEditable(e.target)) return;
+			if (onJbbj()) {
+				const direction = JBBJ_KEY_DIRECTION[e.key];
+				if (direction !== void 0) {
+					jbbjCameraStep(direction);
+					e.preventDefault();
+					return;
+				}
+			}
+			switch (e.key) {
+				case "ArrowUp":
+					pushNudge(ASCENSION_CONFIG.arrowStep);
+					break;
+				case "PageUp":
+					pushNudge(ASCENSION_CONFIG.pageStep);
+					break;
+				case "ArrowDown":
+					pushNudge(-ASCENSION_CONFIG.arrowStep);
+					break;
+				case "PageDown":
+					pushNudge(-ASCENSION_CONFIG.pageStep);
+					break;
+				case "Home":
+					setTarget(0);
+					break;
+				case "End":
+					setTarget(1);
+					break;
+				case "d":
+				case "D":
+					toggleDebug();
+					return;
+				default: return;
+			}
+			e.preventDefault();
+		};
+		window.addEventListener("wheel", onWheel, { passive: false });
+		window.addEventListener("touchstart", onTouchStart, { passive: true });
+		window.addEventListener("touchmove", onTouchMove, { passive: false });
+		window.addEventListener("touchend", onTouchEnd);
+		window.addEventListener("touchcancel", onTouchEnd);
+		window.addEventListener("keydown", onKey);
+		window.addEventListener("pointerdown", onPointerDown, { capture: true });
+		window.addEventListener("pointermove", onPointerMove, { passive: true });
+		window.addEventListener("mousedown", suppressMiddle, { capture: true });
+		window.addEventListener("mouseup", suppressMiddle, { capture: true });
+		window.addEventListener("auxclick", suppressMiddle, { capture: true });
+		window.addEventListener("blur", onWindowLeave);
+		document.documentElement.addEventListener("mouseleave", onWindowLeave);
+		return () => {
+			stopAutoscroll();
+			unsubscribe();
+			unsubscribeRace();
+			if (raf) cancelAnimationFrame(raf);
+			sim.active = false;
+			window.removeEventListener("wheel", onWheel);
+			window.removeEventListener("touchstart", onTouchStart);
+			window.removeEventListener("touchmove", onTouchMove);
+			window.removeEventListener("touchend", onTouchEnd);
+			window.removeEventListener("touchcancel", onTouchEnd);
+			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+			window.removeEventListener("pointermove", onPointerMove);
+			window.removeEventListener("mousedown", suppressMiddle, { capture: true });
+			window.removeEventListener("mouseup", suppressMiddle, { capture: true });
+			window.removeEventListener("auxclick", suppressMiddle, { capture: true });
+			window.removeEventListener("blur", onWindowLeave);
+			document.documentElement.removeEventListener("mouseleave", onWindowLeave);
+		};
+	}, []);
+}
+/** Tracks viewport height (offsets are proportional to it). */
+function useViewportHeight() {
+	const [h, setH] = (0, import_react.useState)(() => window.innerHeight);
+	(0, import_react.useEffect)(() => {
+		const onResize = () => setH(window.innerHeight);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, []);
+	return h;
+}
+/**
+* Runs `apply` with the shared scroll snapshot on mount and after every store
+* write (the controller's one write per frame). Use it to move DOM layers
+* imperatively through refs instead of waiting for a React re-render.
+*/
+function useScrollFrame(apply) {
+	(0, import_react.useLayoutEffect)(() => {
+		apply(useAscensionStore.getState());
+		return useAscensionStore.subscribe(apply);
+	}, [apply]);
+}
+//#endregion
+//#region src/components/ascension/ErectionMeter.tsx
+/** Touch drags on the meter must not also nudge the window-level scroll engine. */
+var stopTouch = (e) => e.stopPropagation();
+/**
+* Left-side interactive erection meter. The pink fill shows the LIVE verified
+* market cap; the handle shows the visitor's own progress and scrubs the
+* timeline by writing `setTarget` (the single spring controller does the rest).
+* During a race (countdown/racing/finished) it becomes a read-only race
+* progress bar: fill and handle follow the race progress (0..1) and the rail
+* ignores pointer input.
+*/
+function ErectionMeter({ liveMc }) {
+	const thickness = useVisualSettings((s) => s.meterThickness);
+	const handleSize = useVisualSettings((s) => s.meterHandleSize);
+	const opacity = useVisualSettings((s) => s.meterOpacity);
+	const unfilledOpacity = useVisualSettings((s) => s.meterUnfilledOpacity);
+	useLayoutWarp();
+	const laneRef = (0, import_react.useRef)(null);
+	const handleRef = (0, import_react.useRef)(null);
+	const fillRef = (0, import_react.useRef)(null);
+	const dragging = (0, import_react.useRef)(false);
+	const racing = useRaceStore((s) => s.status !== "idle");
+	const liveProgress = liveMc !== null && Number.isFinite(liveMc) ? clamp01$1(mcToProgress(liveMc)) : 0;
+	useScrollFrame((0, import_react.useCallback)((state) => {
+		const handle = handleRef.current;
+		if (!handle) return;
+		const p = clamp01$1(state.progress);
+		const fill = fillRef.current;
+		if (fill && useRaceStore.getState().status !== "idle") fill.style.height = `${p * 100}%`;
+		handle.style.top = `${(1 - p) * 100}%`;
+		handle.setAttribute("aria-valuenow", String(Math.round(p * 100)));
+		handle.setAttribute("aria-valuetext", formatMcFull(progressToMc(p)));
+	}, []));
+	(0, import_react.useLayoutEffect)(() => {
+		const fill = fillRef.current;
+		if (!fill) return;
+		const p = racing ? clamp01$1(useAscensionStore.getState().progress) : liveProgress;
+		fill.style.height = `${p * 100}%`;
+	}, [racing, liveProgress]);
+	const progressFromPointer = (clientY) => {
+		const lane = laneRef.current;
+		if (!lane) return null;
+		const rect = lane.getBoundingClientRect();
+		if (rect.height <= 0) return null;
+		return clamp01$1(1 - (clientY - rect.top) / rect.height);
+	};
+	const steer = (clientY) => {
+		const p = progressFromPointer(clientY);
+		if (p !== null) useAscensionStore.getState().setTarget(p);
+	};
+	const onPointerDown = (e) => {
+		if (racing) return;
+		if (e.pointerType === "mouse" && e.button !== 0) return;
+		dragging.current = true;
+		e.currentTarget.setPointerCapture(e.pointerId);
+		steer(e.clientY);
+	};
+	const onPointerMove = (e) => {
+		if (dragging.current && !racing) steer(e.clientY);
+	};
+	const endDrag = (e) => {
+		dragging.current = false;
+		if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+	};
+	const backToLive = () => {
+		if (racing || liveMc === null || !Number.isFinite(liveMc)) return;
+		useAscensionStore.getState().setTarget(mcToProgress(liveMc));
+	};
+	const pad = handleSize / 2;
+	const railWidth = Math.max(44, handleSize + 8);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		"data-testid": "erection-meter",
+		"data-ocid": "hud.erection_meter.panel",
+		className: "pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-[max(1.25rem,env(safe-area-inset-left,0px))] top-[calc(12.5rem+env(safe-area-inset-top,0px))] z-30 flex max-w-[40vw] flex-col items-start gap-2 md:bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] md:left-[max(3.5rem,env(safe-area-inset-left,0px))] md:top-[calc(13.5rem+env(safe-area-inset-top,0px))] md:max-w-none",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex min-h-0 flex-1 flex-col items-center",
+			style: {
+				opacity,
+				width: railWidth
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "label-cine text-[10px] leading-none text-muted-foreground",
+					children: "$10M"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					"data-testid": "erection-meter-rail",
+					"data-ocid": "hud.erection_meter.drag_handle",
+					onPointerDown,
+					onPointerMove,
+					onPointerUp: endDrag,
+					onPointerCancel: endDrag,
+					onTouchStart: stopTouch,
+					onTouchMove: stopTouch,
+					className: `relative my-1 w-full min-h-[96px] flex-1 select-none touch-none ${racing ? "pointer-events-none" : "pointer-events-auto cursor-pointer"}`,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						ref: laneRef,
+						className: "absolute inset-x-0",
+						style: {
+							top: pad,
+							bottom: pad
+						},
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							"aria-hidden": "true",
+							className: "absolute left-1/2 top-0 h-full -translate-x-1/2 overflow-hidden rounded-full",
+							style: { width: thickness },
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								"data-testid": "erection-meter-track",
+								className: "absolute inset-0 bg-foreground",
+								style: { opacity: unfilledOpacity }
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								ref: fillRef,
+								"data-testid": "erection-meter-fill",
+								className: "absolute inset-x-0 bottom-0 bg-gradient-to-t from-accent to-primary",
+								style: { height: `${liveProgress * 100}%` }
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							ref: handleRef,
+							role: "slider",
+							tabIndex: racing ? -1 : 0,
+							"aria-label": racing ? "Race progress" : "Your position on the erection timeline",
+							"aria-orientation": "vertical",
+							"aria-valuemin": 0,
+							"aria-valuemax": 100,
+							"aria-valuenow": 0,
+							"data-testid": "erection-meter-handle",
+							className: "absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground bg-primary shadow-md outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+							style: {
+								width: handleSize,
+								height: handleSize,
+								top: "100%"
+							}
+						})]
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "label-cine text-[10px] leading-none text-muted-foreground",
+					children: "$0"
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			onClick: backToLive,
+			disabled: racing || liveMc === null || !Number.isFinite(liveMc),
+			tabIndex: racing ? -1 : 0,
+			"aria-hidden": racing || void 0,
+			"data-testid": "erection-meter-back",
+			"data-ocid": "hud.back_to_current_mc.button",
+			className: `${racing ? "invisible pointer-events-none" : "pointer-events-auto"} h-8 shrink-0 rounded-full border border-primary/40 bg-background/70 px-3 font-body text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground outline-none backdrop-blur transition-colors hover:border-primary hover:bg-primary/20 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50`,
+			children: "Back to current MC"
+		})]
+	});
+}
+//#endregion
+//#region src/components/ascension/InflatedLogoHover.tsx
+var LOGO_SRC = "/assets/images/jbbj-logo.png";
+var LOGO_ALT = "JBBJ: THE ERECTION";
+/** Word regions measured on the 1915x821 logo (percent of the logo box). */
+var WORDS = [
+	{
+		id: "jbbj",
+		src: "/assets/images/inflated-jbbj.png",
+		rect: {
+			l: 18,
+			t: 6,
+			r: 75,
+			b: 51
+		}
+	},
+	{
+		id: "mission",
+		src: "/assets/images/inflated-mission.png",
+		rect: {
+			l: 4,
+			t: 51,
+			r: 45,
+			b: 83
+		}
+	},
+	{
+		id: "erection",
+		src: "/assets/images/inflated-erection.png",
+		rect: {
+			l: 45,
+			t: 50,
+			r: 97,
+			b: 84
+		}
+	}
+];
+var ZONE_LABELS = {
+	jbbj: "JBBJ",
+	mission: "Go to MISSION",
+	erection: "Go to ERECTION"
+};
+var FEATHER_X = 1.5;
+var FEATHER_Y = 3;
+/** Feathered rectangular mask in percent of the (identical) image box. */
+function maskFor({ l, t, r, b }) {
+	const image = [`linear-gradient(to right, transparent ${l}%, #000 ${l + FEATHER_X}%, #000 ${r - FEATHER_X}%, transparent ${r}%)`, `linear-gradient(to bottom, transparent ${t}%, #000 ${t + FEATHER_Y}%, #000 ${b - FEATHER_Y}%, transparent ${b}%)`].join(", ");
+	return {
+		maskImage: image,
+		WebkitMaskImage: image,
+		maskComposite: "intersect",
+		WebkitMaskComposite: "source-in",
+		maskRepeat: "no-repeat",
+		WebkitMaskRepeat: "no-repeat"
+	};
+}
+/**
+* The hero logo plus three always-mounted inflated word layers that crossfade
+* in over their word on hover. Everything shares one box and one scale, so the
+* overlay never shifts layout and follows the hero's parallax and fade.
+*/
+function InflatedLogoHover({ scale, interactive = true, imgRef, onLoad, onError }) {
+	const hoverEnabled = useVisualSettings((s) => s.logoHoverEnabled);
+	const crossfadeMs = useVisualSettings((s) => s.logoCrossfadeMs);
+	const livingEnabled = useVisualSettings((s) => s.livingLogoEnabled);
+	const livingIntensity = useVisualSettings((s) => s.livingLogoIntensity);
+	const [hovered, setHovered] = (0, import_react.useState)(null);
+	const [inView, setInView] = (0, import_react.useState)(true);
+	const rootRef = (0, import_react.useRef)(null);
+	const paused = !inView || !interactive;
+	const enabled = hoverEnabled && interactive;
+	const current = enabled ? hovered : null;
+	(0, import_react.useEffect)(() => {
+		const loaders = WORDS.map(({ src }) => {
+			const img = new Image();
+			img.src = src;
+			img.decode?.().catch(() => void 0);
+			return img;
+		});
+		return () => {
+			for (const img of loaders) img.src = "";
+		};
+	}, []);
+	(0, import_react.useEffect)(() => {
+		const el = rootRef.current;
+		if (!el || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver((entries) => {
+			const last = entries[entries.length - 1];
+			if (last) setInView(last.isIntersecting);
+		});
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
+	const activate = (id) => {
+		if (!interactive) return;
+		goToSection(id);
+	};
+	const enter = (id) => (e) => {
+		if (e.pointerType === "touch" || e.pointerType === "pen") return;
+		setHovered(id);
+	};
+	const leave = (id) => () => setHovered((prev) => prev === id ? null : prev);
+	const layerClass = (name) => `absolute inset-0 ${livingEnabled ? `living-logo-layer ${name}` : ""}`;
+	const transform = {
+		transform: `scale(${scale})`,
+		transformOrigin: "center"
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: rootRef,
+		"data-testid": "living-logo",
+		"data-living": livingEnabled ? "on" : "off",
+		"data-paused": paused ? "true" : "false",
+		className: "living-logo relative aspect-[1916/821] w-[min(86vw,44rem,calc(34svh*1916/821))] max-w-full",
+		style: { "--ll-i": livingIntensity },
+		children: [WORDS.map(({ src }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("link", {
+			rel: "preload",
+			as: "image",
+			href: src
+		}, src)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			"data-testid": "living-logo-bob",
+			"data-paused": paused ? "true" : "false",
+			className: layerClass("living-logo-bob"),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				"data-testid": "living-logo-rock",
+				"data-paused": paused ? "true" : "false",
+				className: layerClass("living-logo-rock"),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					"data-testid": "living-logo-wobble",
+					"data-paused": paused ? "true" : "false",
+					className: layerClass("living-logo-wobble"),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+							ref: imgRef,
+							"data-testid": "hero-logo",
+							src: LOGO_SRC,
+							alt: LOGO_ALT,
+							width: 1916,
+							height: 821,
+							decoding: "async",
+							loading: "eager",
+							fetchPriority: "high",
+							onLoad: (e) => onLoad?.(e.currentTarget),
+							onError,
+							className: "hero-scale-group h-auto max-h-[34svh] w-[min(86vw,44rem)] max-w-full object-contain",
+							style: transform
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							"data-testid": "logo-hover-layer",
+							"aria-hidden": "true",
+							className: "hero-scale-group pointer-events-none absolute inset-0",
+							style: transform,
+							children: WORDS.map(({ id, src, rect }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+								"data-testid": `inflated-${id}`,
+								src,
+								alt: "",
+								"aria-hidden": "true",
+								width: 1916,
+								height: 821,
+								decoding: "async",
+								loading: "eager",
+								draggable: false,
+								className: "pointer-events-none absolute inset-0 h-full w-full object-contain will-change-[opacity]",
+								style: {
+									...maskFor(rect),
+									opacity: current === id ? 1 : 0,
+									transition: enabled && crossfadeMs > 0 ? `opacity ${crossfadeMs}ms ease-in-out` : "none"
+								}
+							}, id))
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							"data-testid": "logo-zone-layer",
+							className: "hero-scale-group pointer-events-none absolute inset-0",
+							style: transform,
+							children: WORDS.map(({ id, rect }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								role: "button",
+								tabIndex: interactive ? 0 : -1,
+								"aria-label": ZONE_LABELS[id],
+								"aria-disabled": interactive ? void 0 : true,
+								"data-testid": `hover-zone-${id}`,
+								"data-ocid": `hero.logo_${id}.canvas_target`,
+								className: `absolute rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${interactive ? "pointer-events-auto cursor-pointer" : "pointer-events-none"}`,
+								style: {
+									left: `${rect.l}%`,
+									top: `${rect.t}%`,
+									width: `${rect.r - rect.l}%`,
+									height: `${rect.b - rect.t}%`
+								},
+								onPointerEnter: enter(id),
+								onPointerLeave: leave(id),
+								onPointerCancel: leave(id),
+								onFocus: () => setHovered(id),
+								onBlur: leave(id),
+								onClick: () => activate(id),
+								onKeyDown: (e) => {
+									if (e.key === "Enter" || e.key === " ") {
+										e.preventDefault();
+										activate(id);
+									}
+								}
+							}, id))
+						})
+					]
+				})
+			})
+		})]
+	});
+}
+//#endregion
+//#region src/lib/market/types.ts
+/** Shared types and constants for the live JBBJ market data layer. */
+var TOKEN_LEDGER_ID = "ffi64-ziaaa-aaaam-qbg2q-cai";
+var POOL_ID = "dfc7w-kqaaa-aaaag-qm74a-cai";
+var GECKO_BASE = "https://api.geckoterminal.com/api/v2";
+var GECKO_ACCEPT = "application/json;version=20230302";
+var IC_HOST = "https://icp-api.io";
+var TOKEN_URL = `${GECKO_BASE}/networks/icp/tokens/${TOKEN_LEDGER_ID}`;
+var OHLCV_URL = `${GECKO_BASE}/networks/icp/pools/${POOL_ID}/ohlcv/day?aggregate=1&limit=31&currency=usd`;
+var DAY_MS$1 = 864e5;
+//#endregion
+//#region src/lib/market/marketApi.ts
+async function getJson(url, signal) {
+	if (typeof fetch !== "function") throw new Error("fetch is unavailable");
+	const res = await fetch(url, {
+		signal,
+		headers: { Accept: GECKO_ACCEPT }
+	});
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return res.json();
+}
+var ledgerIdl = ({ IDL: I }) => I.Service({
+	icrc1_total_supply: I.Func([], [I.Nat], ["query"]),
+	icrc1_decimals: I.Func([], [I.Nat8], ["query"])
+});
+/** ICRC-1 query calls on mainnet (no fetchRootKey). */
+async function getLedgerSupply(signal) {
+	if (typeof fetch !== "function") throw new Error("fetch is unavailable");
+	const agent = await HttpAgent.create({
+		host: IC_HOST,
+		shouldFetchRootKey: false,
+		retryTimes: 1,
+		fetch: (input, init) => fetch(input, {
+			...init,
+			signal
+		})
+	});
+	const ledger = Actor.createActor(ledgerIdl, {
+		agent,
+		canisterId: TOKEN_LEDGER_ID
+	});
+	const [totalSupply, decimals] = await Promise.all([ledger.icrc1_total_supply(), ledger.icrc1_decimals()]);
+	return {
+		totalSupply,
+		decimals: Number(decimals)
+	};
+}
+var defaultMarketClient = {
+	fetchTokenJson: (signal) => getJson(TOKEN_URL, signal),
+	fetchOhlcvJson: (signal) => getJson(OHLCV_URL, signal),
+	fetchLedgerSupply: getLedgerSupply
+};
+//#endregion
+//#region src/lib/market/marketMath.ts
+/** Finite number > 0 from a number or numeric string, otherwise null. */
+function toPositiveNumber(value) {
+	const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+	return Number.isFinite(n) && n > 0 ? n : null;
+}
+function isRecord(v) {
+	return typeof v === "object" && v !== null;
+}
+/** Reads data.attributes from a GeckoTerminal response. Never uses market_cap_usd. */
+function parseTokenResponse(json) {
+	const data = isRecord(json) ? json.data : void 0;
+	const attrs = isRecord(data) ? data.attributes : void 0;
+	if (!isRecord(attrs)) return {
+		priceUsd: null,
+		normalizedSupply: null
+	};
+	return {
+		priceUsd: toPositiveNumber(attrs.price_usd),
+		normalizedSupply: toPositiveNumber(attrs.normalized_total_supply)
+	};
+}
+/** bigint-safe `total / 10^decimals`; null when invalid or not positive. */
+function ledgerSupplyToNumber(totalSupply, decimals) {
+	if (typeof totalSupply !== "bigint" || totalSupply <= 0n) return null;
+	if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) return null;
+	const scale = 10n ** BigInt(decimals);
+	const whole = totalSupply / scale;
+	const frac = totalSupply % scale;
+	const value = Number(whole) + Number(frac) / Number(scale);
+	return Number.isFinite(value) && value > 0 ? value : null;
+}
+/** marketCapUsd = price x circulating supply; null if either is unusable. */
+function computeMarketCap(priceUsd, circulatingSupply) {
+	if (priceUsd === null || circulatingSupply === null) return null;
+	if (!Number.isFinite(priceUsd) || !Number.isFinite(circulatingSupply)) return null;
+	if (priceUsd <= 0 || circulatingSupply <= 0) return null;
+	const cap = priceUsd * circulatingSupply;
+	return Number.isFinite(cap) && cap > 0 ? cap : null;
+}
+/** Extracts data.attributes.ohlcv_list from a GeckoTerminal response (or []). */
+function parseOhlcvResponse(json) {
+	const data = isRecord(json) ? json.data : void 0;
+	const attrs = isRecord(data) ? data.attributes : void 0;
+	const list = isRecord(attrs) ? attrs.ohlcv_list : void 0;
+	return Array.isArray(list) ? list : [];
+}
+function toCandle(row, index) {
+	if (!Array.isArray(row) || row.length < 5) return null;
+	const ts = Number(row[0]);
+	if (!Number.isFinite(ts) || ts <= 0) return null;
+	const prices = [
+		row[1],
+		row[2],
+		row[3],
+		row[4]
+	].map(toPositiveNumber);
+	if (prices.some((p) => p === null)) return null;
+	const close = prices[3];
+	const vol = Number(row[5]);
+	return {
+		ts,
+		close,
+		volume: Number.isFinite(vol) && vol > 0 ? vol : 0,
+		index
+	};
+}
+/**
+* Validates OHLCV rows [tsSec, o, h, l, c, v] (newest first, possible duplicate
+* days), de-duplicates per UTC day (higher volume wins, ties keep the row that
+* appears later in the list), sorts oldest -> newest, uses CLOSE as the price
+* and keeps the last 30 days. Returns null when fewer than 5 valid points.
+*/
+function buildHistory(rows, nowMs = Date.now()) {
+	const byDay = /* @__PURE__ */ new Map();
+	rows.forEach((row, index) => {
+		const c = toCandle(row, index);
+		if (!c) return;
+		const day = Math.floor(c.ts / 86400);
+		const prev = byDay.get(day);
+		if (!prev || c.volume >= prev.volume) byDay.set(day, c);
+	});
+	const candles = [...byDay.values()].sort((a, b) => a.ts - b.ts);
+	if (candles.length === 0) return null;
+	const newestMs = candles[candles.length - 1].ts * 1e3;
+	const lowerBound = Math.max(newestMs - 29 * DAY_MS$1, nowMs - 30 * DAY_MS$1);
+	const points = candles.map((c) => ({
+		t: c.ts * 1e3,
+		price: c.close
+	})).filter((p) => p.t >= lowerBound);
+	return points.length >= 5 ? points : null;
+}
+/**
+* Smoothed prices, same length as `points`. Centered window truncated at the
+* edges (window 3 -> previous, current, next).
+*/
+function movingAverage(points, window = 3) {
+	const w = Math.max(1, Math.floor(window));
+	const before = Math.floor((w - 1) / 2);
+	const after = Math.floor(w / 2);
+	return points.map((_, i) => {
+		const start = Math.max(0, i - before);
+		const end = Math.min(points.length - 1, i + after);
+		let sum = 0;
+		for (let j = start; j <= end; j++) sum += points[j].price;
+		return sum / (end - start + 1);
+	});
+}
+/**
+* Compact market cap: $912.40, $48.2K, $412.3K, $1.20M, $3.45B.
+* Returns null when the value is unavailable (null / non-finite / <= 0).
+*/
+function formatMarketCap$1(value) {
+	if (value === null || !Number.isFinite(value) || value <= 0) return null;
+	if (value < 1e3) {
+		const s = value.toFixed(2);
+		if (Number(s) < 1e3) return `$${s}`;
+	}
+	const tiers = [
+		[
+			1e3,
+			"K",
+			1
+		],
+		[
+			1e6,
+			"M",
+			2
+		],
+		[
+			1e9,
+			"B",
+			2
+		],
+		[
+			0xe8d4a51000,
+			"T",
+			2
+		]
+	];
+	let i = 0;
+	while (i < tiers.length - 1 && value >= tiers[i + 1][0]) i++;
+	if (i < tiers.length - 1) {
+		const [div, , digits] = tiers[i];
+		if (Number((value / div).toFixed(digits)) >= 1e3) i++;
+	}
+	const [div, suffix, digits] = tiers[i];
+	return `$${(value / div).toFixed(digits)}${suffix}`;
+}
+//#endregion
+//#region src/lib/market/marketStore.ts
+/**
+* Module-level external store for live market data. No React Query, no
+* provider: components read it with useSyncExternalStore (see
+* hooks/useMarketData.ts) so it also works in tests without an actor.
+*
+* Failure policy: a failed refresh never blanks the last good values, it only
+* marks them "stale". With no good value ever, numeric fields stay null.
+* Nothing in here throws or leaves an unhandled rejection.
+*/
+var POLL_INTERVAL_MS = 6e4;
+var HISTORY_INTERVAL_MS = 6e5;
+/** After a failed history fetch, retry on the (cheap) polling cadence. */
+var HISTORY_RETRY_MS = 6e4;
+var FETCH_TIMEOUT_MS = 1e4;
+var snapshot = {
+	status: "loading",
+	priceUsd: null,
+	circulatingSupply: null,
+	marketCapUsd: null,
+	fdvUsd: null,
+	supplySource: null,
+	history: null,
+	historyStatus: "loading",
+	updatedAt: null
+};
+var client = defaultMarketClient;
+var listeners = /* @__PURE__ */ new Set();
+var generation = 0;
+var refCount = 0;
+var timer = null;
+var visibilityBound = false;
+var inflight = null;
+var goodPrice = null;
+var goodSupply = null;
+var goodSource = null;
+var goodHistory = null;
+var lastRefreshAt = 0;
+var lastHistoryAt = 0;
+var lastHistoryOk = false;
+function commit(patch) {
+	snapshot = {
+		...snapshot,
+		...patch
+	};
+	for (const l of [...listeners]) try {
+		l();
+	} catch {}
+}
+function withTimeout(fn) {
+	return new Promise((resolve, reject) => {
+		const ctl = new AbortController();
+		const t = setTimeout(() => {
+			ctl.abort();
+			reject(/* @__PURE__ */ new Error("Request timed out"));
+		}, FETCH_TIMEOUT_MS);
+		let p;
+		try {
+			p = fn(ctl.signal);
+		} catch (e) {
+			clearTimeout(t);
+			reject(e);
+			return;
+		}
+		p.then((v) => {
+			clearTimeout(t);
+			resolve(v);
+		}, (e) => {
+			clearTimeout(t);
+			reject(e);
+		});
+	});
+}
+async function refreshPriceAndSupply(gen) {
+	const c = client;
+	lastRefreshAt = Date.now();
+	const [tokenR, ledgerR] = await Promise.allSettled([withTimeout((s) => c.fetchTokenJson(s)), withTimeout((s) => c.fetchLedgerSupply(s))]);
+	if (gen !== generation) return;
+	const token = tokenR.status === "fulfilled" ? parseTokenResponse(tokenR.value) : null;
+	const ledgerSupply = ledgerR.status === "fulfilled" ? ledgerSupplyToNumber(ledgerR.value.totalSupply, ledgerR.value.decimals) : null;
+	const price = token?.priceUsd ?? null;
+	let supply = null;
+	let source = null;
+	if (ledgerSupply !== null) {
+		supply = ledgerSupply;
+		source = "ledger";
+	} else if (token?.normalizedSupply != null) {
+		supply = token.normalizedSupply;
+		source = "geckoterminal";
+	}
+	if (price !== null) goodPrice = price;
+	if (supply !== null) {
+		goodSupply = supply;
+		goodSource = source;
+	}
+	const complete = price !== null && supply !== null;
+	const status = complete ? "live" : goodPrice !== null || goodSupply !== null ? "stale" : "unavailable";
+	let error;
+	if (!complete) error = `Live ${[price === null ? "price" : null, supply === null ? "supply" : null].filter(Boolean).join(" and ")} unavailable`;
+	const marketCap = computeMarketCap(goodPrice, goodSupply);
+	commit({
+		...snapshot,
+		status,
+		priceUsd: goodPrice,
+		circulatingSupply: goodSupply,
+		marketCapUsd: marketCap,
+		fdvUsd: marketCap,
+		supplySource: goodSource,
+		updatedAt: price !== null || supply !== null ? Date.now() : snapshot.updatedAt,
+		error
+	});
+}
+function historyDue() {
+	const wait = lastHistoryOk ? HISTORY_INTERVAL_MS : HISTORY_RETRY_MS;
+	return lastHistoryAt === 0 || Date.now() - lastHistoryAt >= wait;
+}
+async function refreshHistory(gen) {
+	const c = client;
+	lastHistoryAt = Date.now();
+	let points = null;
+	try {
+		points = buildHistory(parseOhlcvResponse(await withTimeout((s) => c.fetchOhlcvJson(s))));
+	} catch {
+		points = null;
+	}
+	if (gen !== generation) return;
+	lastHistoryOk = points !== null;
+	if (points) goodHistory = points;
+	commit({
+		history: goodHistory,
+		historyStatus: points ? "live" : goodHistory ? "stale" : "unavailable"
+	});
+}
+/**
+* Refreshes price/supply (cached for CACHE_MS unless `force`) and history (at
+* most every 10 minutes). Concurrent callers share one in-flight promise.
+* Always resolves.
+*/
+function refreshMarket(opts = {}) {
+	if (inflight) return inflight;
+	const fresh = lastRefreshAt !== 0 && Date.now() - lastRefreshAt < 15e3;
+	const doPrice = opts.force === true || !fresh;
+	const doHistory = historyDue();
+	if (!doPrice && !doHistory) return Promise.resolve();
+	const gen = generation;
+	const tasks = [];
+	if (doPrice) tasks.push(refreshPriceAndSupply(gen));
+	if (doHistory) tasks.push(refreshHistory(gen));
+	const tracked = Promise.all(tasks.map((t) => t.catch(() => void 0))).then(() => void 0).finally(() => {
+		if (inflight === tracked) inflight = null;
+	});
+	inflight = tracked;
+	return tracked;
+}
+function armTimer() {
+	if (timer !== null || refCount === 0) return;
+	timer = setInterval(() => {
+		refreshMarket();
+	}, POLL_INTERVAL_MS);
+}
+function disarmTimer() {
+	if (timer !== null) {
+		clearInterval(timer);
+		timer = null;
+	}
+}
+function onVisibilityChange() {
+	if (refCount === 0) return;
+	if (document.hidden) {
+		disarmTimer();
+		return;
+	}
+	refreshMarket();
+	armTimer();
+}
+function bindVisibility() {
+	if (visibilityBound || typeof document === "undefined") return;
+	document.addEventListener("visibilitychange", onVisibilityChange);
+	visibilityBound = true;
+}
+function unbindVisibility() {
+	if (!visibilityBound || typeof document === "undefined") return;
+	document.removeEventListener("visibilitychange", onVisibilityChange);
+	visibilityBound = false;
+}
+/** Ref-counted polling start. Returns an idempotent release function. */
+function startMarketPolling() {
+	const startGen = generation;
+	let released = false;
+	refCount += 1;
+	bindVisibility();
+	if (!(typeof document !== "undefined" && document.hidden)) {
+		refreshMarket();
+		armTimer();
+	}
+	return () => {
+		if (released || startGen !== generation) return;
+		released = true;
+		refCount = Math.max(0, refCount - 1);
+		if (refCount === 0) {
+			disarmTimer();
+			unbindVisibility();
+		}
+	};
+}
+function getMarketSnapshot() {
+	return snapshot;
+}
+function subscribeMarket(listener) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+//#endregion
+//#region src/hooks/useMarketData.ts
+/** Live market snapshot; starts (ref-counted) polling while mounted. */
+function useMarketData() {
+	const snap = (0, import_react.useSyncExternalStore)(subscribeMarket, getMarketSnapshot, getMarketSnapshot);
+	(0, import_react.useEffect)(() => startMarketPolling(), []);
+	return snap;
+}
+//#endregion
+//#region src/components/ascension/PriceChart.tsx
+/** USD price with ~4 significant digits, also for tiny values. */
+function formatPrice$1(price) {
+	if (!Number.isFinite(price) || price <= 0) return "—";
+	if (price >= 1) return `$${price.toFixed(price >= 100 ? 2 : 4)}`;
+	const decimals = Math.min(20, Math.max(2, -Math.floor(Math.log10(price)) + 3));
+	return `$${price.toFixed(decimals)}`;
+}
+function formatDay(t) {
+	return new Date(t).toLocaleDateString("en-US", {
+		month: "short",
+		day: "numeric",
+		timeZone: "UTC"
+	});
+}
+var W = 520;
+var H = 100;
+var PAD_Y = 12;
+function buildGeometry(history) {
+	const smooth = movingAverage(history, 3);
+	const min = Math.min(...smooth);
+	const span = Math.max(...smooth) - min;
+	const n = history.length;
+	const xs = smooth.map((_, i) => i / (n - 1) * W);
+	const ys = smooth.map((v) => span > 0 ? PAD_Y + (1 - (v - min) / span) * 76 : H / 2);
+	return {
+		line: xs.map((x, i) => `${i === 0 ? "M" : "L"}${x.toFixed(2)} ${ys[i].toFixed(2)}`).join(" "),
+		xs,
+		ys
+	};
+}
+/** Fixed responsive chart height: 100px when there is room, smaller on short viewports. */
+var CHART_HEIGHT = "clamp(48px, 13svh, 100px)";
+/**
+* Minimalist 30-day price line in the hero lockup. It lives inside the hero's
+* parallax wrapper and opacity container, so it moves and fades with the logo.
+* It fades up with the hero logo once its history has settled, and reports
+* "chart" ready to the black-screen gate at that moment.
+*/
+function PriceChart() {
+	const { history, marketCapUsd, status, historyStatus } = useMarketData();
+	const [hover, setHover] = (0, import_react.useState)(null);
+	const lineWidth = useVisualSettings((s) => s.chartLineWidth);
+	const glow = useVisualSettings((s) => s.chartGlowIntensity);
+	const usable = history !== null && history.length >= 5 ? history : null;
+	const geo = (0, import_react.useMemo)(() => usable ? buildGeometry(usable) : null, [usable]);
+	const settled = usable !== null || historyStatus !== "loading";
+	(0, import_react.useEffect)(() => {
+		if (settled) markSceneReady("chart");
+	}, [settled]);
+	const cap = formatMarketCap$1(marketCapUsd);
+	const hovered = usable && geo && hover !== null && hover < usable.length ? hover : null;
+	const onPointer = (e) => {
+		if (!usable) return;
+		const rect = e.currentTarget.getBoundingClientRect();
+		if (rect.width <= 0) return;
+		const ratio = clamp01$1((e.clientX - rect.left) / rect.width);
+		setHover(Math.round(ratio * (usable.length - 1)));
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "layer-background",
-		"data-ocid": "layer.background.section",
-		className: "pointer-events-none fixed inset-0 z-0 overflow-clip bg-ascension",
+		"data-testid": "price-chart",
+		"data-ocid": "price_chart.panel",
+		"aria-hidden": !settled,
+		"data-revealed": settled ? "true" : "false",
+		className: "pointer-events-none absolute inset-x-0 top-full mt-5 flex justify-center md:mt-6",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: `w-[min(90vw,520px)] ${settled ? "motion-safe:animate-fade-up" : "opacity-0"}`,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mb-1 flex items-baseline justify-between px-1 font-body text-[11px] uppercase tracking-[0.18em] text-foreground/70",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "30D" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					"data-testid": "price-chart-cap",
+					className: "tabular-nums",
+					children: [cap ?? (status === "loading" ? "—" : "— Unavailable"), cap ? " MCAP" : ""]
+				})]
+			}), geo && usable ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pointer-events-auto relative w-full",
+				style: { height: CHART_HEIGHT },
+				onPointerMove: onPointer,
+				onPointerDown: onPointer,
+				onPointerLeave: () => setHover(null),
+				onPointerCancel: () => setHover(null),
+				children: [
+					glow > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+						"aria-hidden": "true",
+						viewBox: `0 0 ${W} ${H}`,
+						preserveAspectRatio: "none",
+						className: "absolute inset-0 h-full w-full overflow-visible",
+						style: {
+							filter: "blur(5px)",
+							opacity: Math.min(1, .85 * glow)
+						},
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+							"data-testid": "price-chart-glow",
+							d: geo.line,
+							fill: "none",
+							stroke: "#F72578",
+							strokeWidth: 4 * glow,
+							strokeLinecap: "round",
+							strokeLinejoin: "round",
+							vectorEffect: "non-scaling-stroke"
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+						role: "img",
+						"aria-label": "JBBJ price, last 30 days",
+						viewBox: `0 0 ${W} ${H}`,
+						preserveAspectRatio: "none",
+						className: "absolute inset-0 h-full w-full overflow-visible",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+							"data-testid": "price-chart-line",
+							d: geo.line,
+							fill: "none",
+							stroke: "#FF73A0",
+							strokeWidth: lineWidth,
+							strokeLinecap: "round",
+							strokeLinejoin: "round",
+							vectorEffect: "non-scaling-stroke"
+						})
+					}),
+					hovered !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						"aria-hidden": "true",
+						className: "absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary",
+						style: {
+							left: `${geo.xs[hovered] / W * 100}%`,
+							top: `${geo.ys[hovered] / H * 100}%`,
+							boxShadow: "0 0 10px 2px #FF73A0"
+						}
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						"data-ocid": "price_chart.tooltip",
+						className: "absolute -top-1 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-border bg-card/85 px-2 py-1 text-center font-body text-[11px] leading-tight text-foreground",
+						style: { left: `${Math.min(82, Math.max(18, geo.xs[hovered] / W * 100))}%` },
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "text-foreground/70",
+							children: formatDay(usable[hovered].t)
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "font-medium tabular-nums",
+							children: formatPrice$1(usable[hovered].price)
+						})]
+					})] })
+				]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				"data-testid": "price-chart-unavailable",
+				"data-ocid": "price_chart.empty_state",
+				className: "flex w-full items-center justify-center font-body text-sm text-foreground/70",
+				style: { height: CHART_HEIGHT },
+				children: "Price history unavailable"
+			})]
+		})
+	});
+}
+/**
+* Opacity crossfade wrapper for tab interface content. Never put it on a
+* scroll layer: it only wraps content. Inactive content stays mounted but is
+* inert, pointer-transparent and, after the fade, visibility hidden.
+*/
+function TabFade({ active, interactive = active, className, style, children, ...rest }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		...rest,
+		inert: !interactive,
+		"data-active": active,
+		className: cn(!interactive && "pointer-events-none", className),
+		style: {
+			...style,
+			opacity: active ? 1 : 0,
+			visibility: active ? "visible" : "hidden",
+			transition: active ? `opacity 400ms ease-in-out` : `opacity 400ms ease-in-out, visibility 0s linear 400ms`
+		},
+		children
+	});
+}
+//#endregion
+//#region src/components/ascension/HeroBranding.tsx
+var TITLE_FULL = "JBBJ: THE ERECTION";
+var TITLE_LINKS = [{
+	id: "mission",
+	label: "MISSION",
+	ocid: "jbbj.mission.link"
+}, {
+	id: "erection",
+	label: "ERECTION",
+	ocid: "jbbj.erection.link"
+}];
+/**
+* The JBBJ tab: the large animated logo, minimal and uncluttered. It is the
+* default landing tab and crossfades with the other tabs while staying mounted
+* (the aquarium behind it never changes). Beneath the title sit the MISSION and
+* ERECTION links and the glowing market-cap line; the chart reports the
+* "chart" scene-ready flag once its history settles.
+*/
+function HeroBranding({ progress }) {
+	const active = useSpatialNavStore((s) => s.mainSection === "jbbj");
+	const current = useSpatialNavStore((s) => s.section === "jbbj");
+	const scrollOpacity = active ? 1 : 1 - clamp01$1(progress / .05);
+	const scale = heroScale(progress);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "pointer-events-none absolute inset-0",
+		style: { opacity: scrollOpacity },
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabFade, {
+			active,
+			interactive: current,
+			"data-testid": "jbbj-tab",
+			"data-ocid": "jbbj.page",
+			className: "absolute inset-0",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "absolute inset-0 flex items-center justify-center px-5 pb-40 pt-12 md:pb-36 md:pt-14",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					"data-testid": "hero-group",
+					className: "relative flex max-w-full flex-col items-center text-center",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							"data-testid": "hero-title",
+							"aria-label": TITLE_FULL,
+							className: "m-0 flex justify-center motion-safe:animate-fade-up",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InflatedLogoHover, {
+								scale,
+								interactive: current && scrollOpacity > 0,
+								imgRef: (el) => markImageReady(el, "hero"),
+								onLoad: (img) => markImageReady(img, "hero"),
+								onError: () => markSceneReady("hero")
+							})
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("nav", {
+							"data-testid": "jbbj-content-slot",
+							"data-ocid": "jbbj.content.section",
+							"aria-label": "Jump to MISSION or ERECTION",
+							className: "mt-2 flex w-full items-center justify-center gap-6 md:mt-3 md:gap-10",
+							children: TITLE_LINKS.map(({ id, label, ocid }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								"data-ocid": ocid,
+								tabIndex: current ? 0 : -1,
+								onClick: () => goToSection(id),
+								className: `min-h-11 rounded-full px-4 font-body text-base font-semibold uppercase tracking-[0.18em] text-foreground outline-none transition-[transform,color] duration-200 ease-out hover:scale-[1.08] hover:text-primary focus-visible:scale-[1.08] focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:hover:scale-100 md:text-lg ${current && scrollOpacity > 0 ? "pointer-events-auto" : "pointer-events-none"}`,
+								children: label
+							}, id))
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PriceChart, {})
+					]
+				})
+			})
+		})
+	});
+}
+//#endregion
+//#region src/components/ascension/sperm/SpermBoundary.tsx
+/** Keeps a GL / shader failure from taking the page down; renders nothing instead. */
+var SpermBoundary = class extends import_react.Component {
+	state = { failed: false };
+	static getDerivedStateFromError() {
+		return { failed: true };
+	}
+	componentDidCatch(_error, _info) {
+		markSceneReady("swimmers-far");
+		markSceneReady("swimmers-mid");
+		this.props.onError?.();
+	}
+	render() {
+		return this.state.failed ? null : this.props.children;
+	}
+};
+//#endregion
+//#region src/components/ascension/sperm/webglSupport.ts
+var cached;
+/** One-time probe for a WebGL2 context (three r176 requires WebGL2). Never throws. */
+function hasWebGL() {
+	if (cached !== void 0) return cached;
+	try {
+		if (typeof window === "undefined" || typeof WebGL2RenderingContext === "undefined") cached = false;
+		else {
+			const gl = document.createElement("canvas").getContext("webgl2");
+			cached = gl !== null;
+			gl?.getExtension("WEBGL_lose_context")?.loseContext();
+		}
+	} catch {
+		cached = false;
+	}
+	return cached;
+}
+//#endregion
+//#region \0vite/preload-helper.js
+var scriptRel = "modulepreload";
+var assetsURL = function(dep) {
+	return "/" + dep;
+};
+var seen = {};
+var isCssPreloadUrl = function isCssPreloadUrl(url) {
+	return url.pathname.endsWith(".css");
+};
+var preloadOnce = function preloadOnce(seen, href, preload) {
+	if (href in seen) return seen[href];
+	const promise = preload();
+	if (!promise) {
+		seen[href] = void 0;
+		return;
+	}
+	const preloadPromise = promise.then(() => {
+		seen[href] = void 0;
+	}, (err) => {
+		seen[href] = void 0;
+		throw err;
+	});
+	seen[href] = preloadPromise;
+	return preloadPromise;
+};
+var __vitePreload = function preload(baseModule, deps, importerUrl) {
+	let promise = Promise.resolve();
+	if (deps && deps.length > 0) {
+		let preloadedHrefs;
+		const cspNonceMeta = document.querySelector("meta[property=csp-nonce]");
+		const cspNonce = cspNonceMeta?.nonce || cspNonceMeta?.getAttribute("nonce");
+		function allSettled(promises) {
+			return Promise.all(promises.map((p) => Promise.resolve(p).then((value) => ({
+				status: "fulfilled",
+				value
+			}), (reason) => ({
+				status: "rejected",
+				reason
+			}))));
+		}
+		function importMetaResolve(specifier) {
+			if (import.meta.resolve) return new URL(import.meta.resolve(specifier));
+			return new URL(
+				specifier,
+				/** #__KEEP__ */
+				import.meta.url
+			);
+		}
+		promise = allSettled(deps.map((depString) => {
+			depString = assetsURL(depString, importerUrl);
+			const dep = importMetaResolve(depString);
+			const isCss = isCssPreloadUrl(dep);
+			return preloadOnce(seen, dep.href, () => {
+				if (preloadedHrefs === void 0) {
+					preloadedHrefs = {
+						all: /* @__PURE__ */ new Set(),
+						styles: /* @__PURE__ */ new Set()
+					};
+					const links = document.getElementsByTagName("link");
+					for (let i = links.length - 1; i >= 0; i--) {
+						const link = links[i];
+						preloadedHrefs.all.add(link.href);
+						if (link.rel === "stylesheet") preloadedHrefs.styles.add(link.href);
+					}
+				}
+				if ((isCss ? preloadedHrefs.styles : preloadedHrefs.all).has(dep.href)) return;
+				const link = document.createElement("link");
+				link.rel = isCss ? "stylesheet" : scriptRel;
+				if (!isCss) link.as = "script";
+				link.crossOrigin = "";
+				link.href = dep.href;
+				if (cspNonce) link.setAttribute("nonce", cspNonce);
+				document.head.appendChild(link);
+				if (isCss) return new Promise((res, rej) => {
+					link.addEventListener("load", res);
+					link.addEventListener("error", () => rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`)));
+				});
+			});
+		}).filter((p) => p !== void 0));
+	}
+	function handlePreloadError(err) {
+		const e = new Event("vite:preloadError", { cancelable: true });
+		e.payload = err;
+		window.dispatchEvent(e);
+		if (!e.defaultPrevented) throw err;
+	}
+	return promise.then((res) => {
+		for (const item of res || []) {
+			if (item.status !== "rejected") continue;
+			handlePreloadError(item.reason);
+		}
+		return baseModule().catch(handlePreloadError);
+	});
+};
+//#endregion
+//#region src/components/ascension/ForegroundLayer.tsx
+var SpermField = (0, import_react.lazy)(() => __vitePreload(() => import("./SpermField-8VHujcSR.js"), []));
+var FAR_LAYERS = ["far"];
+var MID_LAYERS = ["mid"];
+/** near (fastest, first child) → far; paint order is set by `z` classes. */
+var DEPTHS = [
+	{
+		id: "near",
+		z: "z-20",
+		speedIndex: 2,
+		withHero: true
+	},
+	{
+		id: "far",
+		z: "z-0",
+		speedIndex: 0,
+		withHero: false
+	},
+	{
+		id: "mid",
+		z: "z-10",
+		speedIndex: 1,
+		withHero: false
+	}
+];
+/** The hero only reacts to the first 5% of progress; clamping stops re-renders after that. */
+function HeroFromStore() {
+	const progress = useAscensionStore((s) => Math.min(s.progress, .05));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HeroBranding, { progress });
+}
+/**
+* Far swimmer canvas, rendered as its own fixed layer between the stationary
+* background (z-0) and the content plane (z-10) so the small swimmers pass
+* behind it. Its vertical camera parallax is the slowest (CAMERA_PARALLAX.far,
+* applied as a scroll offset inside the canvas). It is mounted once and never
+* keyed on the active tab; it never blocks input.
+*/
+var FarSwimmerLayer = (0, import_react.memo)(function FarSwimmerLayer({ viewportHeight }) {
+	const [webgl, setWebgl] = (0, import_react.useState)(hasWebGL);
+	const shiftRef = (0, import_react.useRef)(null);
+	const overscan = useSceneOverscan(SCENE_DEPTH.far);
+	useSceneOffset(shiftRef, SCENE_DEPTH.far);
+	(0, import_react.useEffect)(() => {
+		if (webgl) return;
+		markSceneReady("swimmers-far");
+	}, [webgl]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"aria-hidden": "true",
+		"data-testid": "layer-foreground-far",
+		"data-ocid": "layer.foreground_far.section",
+		className: "pointer-events-none fixed inset-0 z-[5] select-none overflow-clip",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			ref: shiftRef,
-			"data-testid": "layer-background-shift",
-			className: "absolute inset-y-0 overflow-clip will-change-transform",
+			"aria-hidden": "true",
+			"data-testid": "sperm-field",
+			"data-ocid": "layer.swimmers.canvas_target",
+			"data-sperm-layers": webgl ? "far" : void 0,
+			className: "pointer-events-none absolute inset-y-0 will-change-transform",
 			style: {
 				left: -overscan,
 				right: -overscan
 			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tile, {
-					progress,
-					frame,
-					testId: "background-tile-left",
-					style: {
-						right: `calc(100% - ${overscan}px)`,
-						width: "100vw",
-						transform: "scaleX(-1)"
-					}
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tile, {
-					progress,
-					frame,
-					testId: "background-tile",
-					style: {
-						left: overscan,
-						right: overscan
-					}
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tile, {
-					progress,
-					frame,
-					testId: "background-tile-right",
-					style: {
-						left: `calc(100% - ${overscan}px)`,
-						width: "100vw",
-						transform: "scaleX(-1)"
-					}
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					"aria-hidden": "true",
-					className: "bg-top-fade absolute inset-0"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					"aria-hidden": "true",
-					className: "bg-top-blur absolute inset-0",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "bg-top-blur-band bg-top-blur-1" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "bg-top-blur-band bg-top-blur-2" }),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "bg-top-blur-band bg-top-blur-3" })
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					"aria-hidden": "true",
-					className: "absolute inset-y-0 bg-vignette bg-vignette-soft",
-					style: {
-						left: overscan,
-						right: overscan
-					}
+			children: webgl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermBoundary, {
+				onError: () => setWebgl(false),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Suspense, {
+					fallback: null,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermField, {
+						layers: FAR_LAYERS,
+						viewportHeight,
+						overscanPx: overscan * 2
+					})
 				})
-			]
+			})
+		})
+	});
+});
+/**
+* Mid swimmer canvas = the NEAR large swimmers: its own fixed layer in front of
+* the content plane (z-10, ERECTION timeline and MISSION race plane) and behind
+* the hero (z-20). Its vertical camera parallax is the fastest
+* (CAMERA_PARALLAX.near, applied as a scroll offset inside the canvas), so far
+* < plane < near in response to camera Y, matching the z-order. It never
+* blocks input. The racer, race world and race HUD are portalled to
+* document.body above the whole page, so they stay above it. Horizontally it
+* shifts at the timeline depth. Mounted once, never keyed on the active tab.
+*/
+var MidSwimmerLayer = (0, import_react.memo)(function MidSwimmerLayer({ viewportHeight }) {
+	const [webgl, setWebgl] = (0, import_react.useState)(hasWebGL);
+	const shiftRef = (0, import_react.useRef)(null);
+	const overscan = useSceneOverscan(SCENE_DEPTH.timeline);
+	useSceneOffset(shiftRef, SCENE_DEPTH.timeline);
+	(0, import_react.useEffect)(() => {
+		if (webgl) return;
+		markSceneReady("swimmers-mid");
+	}, [webgl]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"aria-hidden": "true",
+		"data-testid": "layer-foreground-mid",
+		className: "pointer-events-none fixed inset-0 z-[15] select-none overflow-clip",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			ref: shiftRef,
+			"data-testid": "sperm-field-mid",
+			"data-ocid": "layer.swimmers_mid.canvas_target",
+			"data-sperm-layers": webgl ? "mid" : void 0,
+			className: "pointer-events-none absolute inset-y-0 will-change-transform",
+			style: {
+				left: -overscan,
+				right: -overscan
+			},
+			children: webgl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermBoundary, {
+				onError: () => setWebgl(false),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Suspense, {
+					fallback: null,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermField, {
+						layers: MID_LAYERS,
+						viewportHeight,
+						overscanPx: overscan * 2
+					})
+				})
+			})
+		})
+	});
+});
+/**
+* Layer 3 — foreground: the hero logo only, painted IN FRONT of the timeline,
+* so its depth wrappers move faster than the rail (near wrapper 6x; the empty
+* mid/far wrappers 4x/2.4x keep far < mid < near like their z order). Both
+* swimmer canvases live behind the timeline (FarSwimmerLayer,
+* MidSwimmerLayer). Its props only change with the viewport: the depth
+* wrappers are moved imperatively from the shared scroll snapshot, never
+* through a per-frame React render.
+*/
+var ForegroundLayer = (0, import_react.memo)(function ForegroundLayer({ viewportHeight }) {
+	const multiplier = useAscensionStore((s) => s.parallaxMultiplier);
+	const speeds = ASCENSION_CONFIG.parallaxDepthSpeeds;
+	const maxSpeed = Math.max(...speeds);
+	const depthRefs = (0, import_react.useRef)({});
+	const applyScroll = (0, import_react.useCallback)((s) => {
+		const offset = progressToParallaxOffset(s.progress, viewportHeight, s.parallaxMultiplier);
+		const over = s.overscroll ?? 0;
+		const pinHero = useSpatialNavStore.getState().mainSection === "jbbj";
+		for (const spec of DEPTHS) {
+			const el = depthRefs.current[spec.id];
+			if (el) {
+				if (spec.withHero && pinHero) {
+					el.style.transform = "translate3d(0, 0px, 0)";
+					continue;
+				}
+				const ratio = speeds[spec.speedIndex] / maxSpeed;
+				el.style.transform = `translate3d(0, ${offset * ratio + over}px, 0)`;
+			}
+		}
+	}, [
+		viewportHeight,
+		speeds,
+		maxSpeed
+	]);
+	useScrollFrame(applyScroll);
+	(0, import_react.useEffect)(() => {
+		let prev = useSpatialNavStore.getState().mainSection;
+		return useSpatialNavStore.subscribe((state) => {
+			if (state.mainSection === prev) return;
+			prev = state.mainSection;
+			applyScroll(useAscensionStore.getState());
+		});
+	}, [applyScroll]);
+	const fullTravel = progressToParallaxOffset(1, viewportHeight, multiplier);
+	const heroShiftRef = (0, import_react.useRef)(null);
+	useSceneOffset(heroShiftRef, SCENE_DEPTH.hero);
+	useCameraOffset(heroShiftRef, CAMERA_PARALLAX.center, 0);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "layer-foreground",
+		"data-ocid": "layer.foreground.section",
+		className: "pointer-events-none fixed inset-0 z-20 select-none overflow-clip",
+		children: DEPTHS.map((spec) => {
+			const ratio = speeds[spec.speedIndex] / maxSpeed;
+			const travel = fullTravel * ratio;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				ref: (el) => {
+					depthRefs.current[spec.id] = el;
+				},
+				"data-depth": spec.id,
+				"aria-hidden": spec.withHero ? void 0 : true,
+				className: `absolute inset-x-0 will-change-transform ${spec.z}`,
+				style: {
+					top: -travel,
+					height: travel + viewportHeight
+				},
+				children: spec.withHero && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					ref: heroShiftRef,
+					"data-testid": "hero-viewport",
+					className: "absolute inset-x-0 bottom-0 will-change-transform",
+					style: { height: viewportHeight },
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HeroFromStore, {})
+				})
+			}, spec.id);
+		})
+	});
+});
+//#endregion
+//#region src/components/ascension/LiveMarketCap.tsx
+/**
+* Always-visible live JBBJ market cap (price x circulating supply), directly
+* above the timeline-level readout. Independent of scroll progress.
+*/
+function LiveMarketCap({ market }) {
+	const formatted = formatMarketCap$1(market.marketCapUsd);
+	const live = market.status === "live";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "live-market-cap",
+		"data-ocid": "hud.live_market_cap.panel",
+		"data-status": market.status,
+		"aria-label": "JBBJ market cap, price x circulating supply",
+		title: "JBBJ market cap, price x circulating supply",
+		className: "pointer-events-none fixed inset-0 z-30",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "absolute left-[max(1.25rem,env(safe-area-inset-left,0px))] top-[calc(3.75rem+env(safe-area-inset-top,0px))] flex h-12 flex-col justify-between md:left-[max(3.5rem,env(safe-area-inset-left,0px))] md:top-[calc(4.5rem+env(safe-area-inset-top,0px))]",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "flex items-center gap-2",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "relative flex h-2 w-2 items-center justify-center",
+					children: [live && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "absolute inset-0 rounded-full bg-primary motion-safe:animate-marker-ping" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						"data-testid": "live-market-cap-dot",
+						className: `h-2 w-2 rounded-full ${live ? "bg-primary" : "bg-muted-foreground/50"}`
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "label-cine text-[10px] text-muted-foreground",
+					children: "JBBJ Market Cap"
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"data-testid": "live-market-cap-value",
+				className: "flex items-baseline gap-2 font-body text-xl font-semibold leading-none tracking-wider text-foreground tabular-nums md:text-2xl",
+				children: formatted ?? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					"aria-hidden": "true",
+					children: "—"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground",
+					children: "Unavailable"
+				})] })
+			})]
 		})
 	});
 }
@@ -53864,6 +60453,488 @@ function createActor(canisterId, _uploadFile, _downloadFile, options = {}) {
 		...options.actorOptions
 	}), _uploadFile, _downloadFile, options.processError);
 }
+//#endregion
+//#region src/lib/media/embed.ts
+var YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/;
+var VIMEO_ID = /^\d{4,15}$/;
+function parseHttpUrl(raw) {
+	try {
+		const url = new URL(raw.trim());
+		return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+	} catch {
+		return null;
+	}
+}
+/** Whether the string is a plain http(s) URL that is safe to link to. */
+function isHttpUrl(raw) {
+	return parseHttpUrl(raw) !== null;
+}
+/**
+* Safe embed URL for YouTube (watch, youtu.be, shorts, embed) and Vimeo links,
+* or null when the link is not a recognised video host.
+*/
+function getEmbedUrl(raw) {
+	if (!raw) return null;
+	const url = parseHttpUrl(raw);
+	if (!url) return null;
+	const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
+	const parts = url.pathname.split("/").filter(Boolean);
+	let youtubeId = null;
+	if (host === "youtu.be") youtubeId = parts[0] ?? null;
+	else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+		if (parts[0] === "watch") youtubeId = url.searchParams.get("v");
+		else if (parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live") youtubeId = parts[1] ?? null;
+	}
+	if (youtubeId) return YOUTUBE_ID.test(youtubeId) ? `https://www.youtube.com/embed/${youtubeId}` : null;
+	if (host === "vimeo.com" || host === "player.vimeo.com") {
+		const id = [...parts].reverse().find((p) => VIMEO_ID.test(p));
+		return id ? `https://player.vimeo.com/video/${id}` : null;
+	}
+	return null;
+}
+var IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+var VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|ogg)$/i;
+/** Classifies a URL as image, video or other by its file extension. */
+function classifyUrl(raw) {
+	if (!raw) return "other";
+	const url = parseHttpUrl(raw);
+	const path = url ? url.pathname : raw.split(/[?#]/)[0];
+	if (IMAGE_EXT.test(path)) return "image";
+	if (VIDEO_EXT.test(path)) return "video";
+	return "other";
+}
+//#endregion
+//#region src/lib/ascension/challenges.ts
+/** Frontend challenge configuration for the prototype. */
+var CHALLENGES = [
+	{
+		id: "first-light",
+		index: 1,
+		title: "First Light",
+		mc: 25e3,
+		description: "JBBJ goes live at dawn and takes a vow of silence for 24 hours. Every word broken is a dollar to the treasury.",
+		bounty: "2,500 JBBJ to the holder who clips the first slip."
+	},
+	{
+		id: "cold-plunge",
+		index: 2,
+		title: "The Cold Plunge",
+		mc: 1e5,
+		description: "Ten unbroken minutes in an ice bath, on stream, reading holder names aloud until the timer ends.",
+		bounty: "10,000 JBBJ split across the top ten names read."
+	},
+	{
+		id: "the-mark",
+		index: 3,
+		title: "The Mark",
+		mc: 25e4,
+		description: "Holders vote on a permanent tattoo. The winning design is inked live, no edits, no regrets.",
+		bounty: "25,000 JBBJ to the artist of the winning design."
+	},
+	{
+		id: "billboard",
+		index: 4,
+		title: "Above the Square",
+		mc: 1e6,
+		description: "A full-night takeover of a Times Square billboard reading only: HOW HARD R U?",
+		bounty: "A signed print of the billboard to fifty random holders."
+	},
+	{
+		id: "summit",
+		index: 5,
+		title: "The Summit",
+		mc: 5e6,
+		description: "An unassisted alpine ascent. A flag bearing every holder's wallet is planted at the peak.",
+		bounty: "250,000 JBBJ to whoever predicts the summit time closest."
+	},
+	{
+		id: "the-erection",
+		index: 6,
+		title: "The Erection",
+		mc: 1e7,
+		description: "A thirty-foot monument raised in the open desert, lit once a year. Everybody has a price.",
+		bounty: "Your name, engraved on the base. Forever."
+	}
+];
+var isChallengeCompleted = (c) => c.mc <= ASCENSION_CONFIG.demoCurrentMc;
+/**
+* Demo milestones: hidden ones are dropped, and title / description /
+* market-cap overrides from the backend are applied on top of the defaults.
+*/
+function buildMilestoneEntries(hidden = [], overrides = []) {
+	const hiddenIds = new Set(hidden);
+	const byId = new Map(overrides.map((o) => [o.id, o]));
+	const entries = [];
+	for (const base of CHALLENGES) {
+		if (hiddenIds.has(base.id)) continue;
+		const o = byId.get(base.id);
+		const c = {
+			...base,
+			title: o?.title || base.title,
+			description: o?.description || base.description,
+			mc: o?.mcTarget !== void 0 ? Number(o.mcTarget) : base.mc
+		};
+		entries.push({
+			kind: "milestone",
+			id: c.id,
+			index: c.index,
+			title: c.title,
+			mc: c.mc,
+			completed: isChallengeCompleted(c),
+			challenge: c
+		});
+	}
+	return entries;
+}
+buildMilestoneEntries();
+/**
+* Backend pledges → timeline entries. Open and expired pledges sit at their
+* target; completed ones at their target, or the MC at completion for
+* Immediate pledges. Pledges without a market-cap position have no place on
+* the ascent.
+*/
+function pledgeEntries(pledges, pledgeMedia = []) {
+	const mediaById = new Map(pledgeMedia.map((m) => [m.pledgeId, m]));
+	const entries = [];
+	for (const p of pledges) {
+		const completed = p.status === PledgeStatus.completed;
+		const mc = p.mcTarget ?? (completed ? p.completion?.mcAtCompletion : null);
+		if (mc === void 0 || mc === null) continue;
+		entries.push({
+			kind: "pledge",
+			id: `pledge-${p.id.toString()}`,
+			index: Number(p.id),
+			title: p.title,
+			mc: Number(mc),
+			completed,
+			pledge: p,
+			media: mediaById.get(p.id)
+		});
+	}
+	return entries;
+}
+/** Posts sit at their effective market cap (`post.mc`). */
+function postEntries(posts, creatorNames = /* @__PURE__ */ new Map()) {
+	return posts.map((post) => {
+		const principal = post.creator.toText();
+		return {
+			kind: "post",
+			id: `post-${post.id.toString()}`,
+			index: Number(post.id),
+			title: post.title,
+			mc: Number(post.mc),
+			completed: false,
+			post,
+			creatorName: creatorNames.get(principal) ?? `${principal.slice(0, 5)}…${principal.slice(-3)}`
+		};
+	});
+}
+var KIND_LABELS = {
+	milestone: "Milestone",
+	pledge: "Challenge",
+	post: "Post"
+};
+var entryLabel = (e) => `${KIND_LABELS[e.kind]} ${String(e.index).padStart(2, "0")}`;
+var PREVIEW_STATUS_LABELS = {
+	locked: "Locked",
+	unlocked: "Unlocked",
+	completed: "Completed",
+	expired: "Expired"
+};
+/** Creator shown for the frontend demo milestones. */
+var MILESTONE_CREATOR = "JBBJ";
+/**
+* Preview status: completed wins, then expired, then Unlocked once the
+* current market cap reached the target. `currentMc` null (unavailable) is Locked.
+*/
+function entryPreviewStatus(e, currentMc) {
+	if (e.completed) return "completed";
+	if (e.kind === "pledge" && e.pledge.status === PledgeStatus.expired) return "expired";
+	return currentMc !== null && currentMc >= e.mc ? "unlocked" : "locked";
+}
+function entryDescription(e) {
+	switch (e.kind) {
+		case "milestone": return e.challenge.description;
+		case "pledge": return e.pledge.description;
+		case "post": return e.post.description;
+	}
+}
+function entryCreator(e) {
+	switch (e.kind) {
+		case "milestone": return MILESTONE_CREATOR;
+		case "pledge": return e.pledge.creatorProfile?.username ?? "Unknown";
+		case "post": return e.creatorName;
+	}
+}
+function postMedia(post) {
+	const blobUrl = post.media?.getDirectURL();
+	const link = post.link && isHttpUrl(post.link) ? post.link : null;
+	switch (post.mediaKind) {
+		case PostMediaKind.image:
+		case PostMediaKind.gif:
+			if (blobUrl) return {
+				type: "image",
+				url: blobUrl
+			};
+			return link && classifyUrl(link) === "image" ? {
+				type: "image",
+				url: link
+			} : null;
+		case PostMediaKind.video: {
+			if (blobUrl) return {
+				type: "video",
+				url: blobUrl
+			};
+			if (!link) return null;
+			const embed = getEmbedUrl(link);
+			if (embed) return {
+				type: "embed",
+				url: embed
+			};
+			return classifyUrl(link) === "video" ? {
+				type: "video",
+				url: link
+			} : null;
+		}
+		case PostMediaKind.embedLink: {
+			if (!link) return null;
+			const embed = getEmbedUrl(link);
+			return embed ? {
+				type: "embed",
+				url: embed
+			} : {
+				type: "link",
+				url: link
+			};
+		}
+		case PostMediaKind.link: return link ? {
+			type: "link",
+			url: link
+		} : null;
+	}
+}
+/** Creator-attached pledge media (upload or link) as a thumb. */
+function pledgeMediaThumb(m) {
+	if (!m) return null;
+	const kind = m.mediaKind.toLowerCase();
+	const blobUrl = m.media?.getDirectURL();
+	if (blobUrl) {
+		if (kind.startsWith("video")) return {
+			kind: "video",
+			url: blobUrl
+		};
+		if (kind.startsWith("image") || kind === "gif") return {
+			kind: "image",
+			url: blobUrl
+		};
+		if (!m.link) return {
+			kind: "image",
+			url: blobUrl
+		};
+	}
+	const link = m.link && isHttpUrl(m.link) ? m.link : null;
+	if (!link) return null;
+	const embed = getEmbedUrl(link);
+	if (embed) return {
+		kind: "embed",
+		url: embed
+	};
+	const cls = classifyUrl(link);
+	return cls === "other" ? null : {
+		kind: cls,
+		url: link
+	};
+}
+/**
+* The single primary media item of a timeline card: a post's media, the
+* approved final proof of a completed pledge, else the pledge's own media.
+* Milestones carry no media, so their cards stay compact.
+*/
+function entryThumb(e) {
+	if (e.kind === "post") {
+		const m = postMedia(e.post);
+		return m && m.type !== "link" ? {
+			kind: m.type,
+			url: m.url
+		} : null;
+	}
+	if (e.kind !== "pledge") return null;
+	const completion = e.pledge.completion;
+	const media = e.completed ? completion?.proofMedia : void 0;
+	if (media) {
+		const mime = completion?.proofMediaKind ?? "";
+		if (mime.startsWith("video")) return {
+			kind: "video",
+			url: media.getDirectURL()
+		};
+		if (mime.startsWith("image")) return {
+			kind: "image",
+			url: media.getDirectURL()
+		};
+	}
+	return pledgeMediaThumb(e.media);
+}
+//#endregion
+//#region src/lib/ascension/previewLayout.ts
+var COMPACT_BELOW = 640;
+var COLUMN_PENALTY = 24;
+var SAME_SIDE_PENALTY = 6;
+var DESKTOP_WIDTH = 380;
+var MIN_WIDTH = 200;
+var MIN_COMPACT_WIDTH = 120;
+var COMPACT_CONNECTOR_MAX = 32;
+/**
+* Card size for a viewport width (px). Width follows the available room beside
+* the rail; height is derived from it (fixed header + 16:9 media + fixed
+* body), so it is known before any media loads.
+*/
+function previewMetrics(viewportWidth, options = {}) {
+	const scale = options.scale ?? 1;
+	const spacing = options.spacing ?? 24;
+	const half = viewportWidth / 2;
+	const compact = viewportWidth < COMPACT_BELOW;
+	const connector = compact ? Math.min(options.connector ?? 56, COMPACT_CONNECTOR_MAX) : options.connector ?? 56;
+	const room = Math.max(half - connector - (compact ? 8 : 12), 0);
+	const width = compact ? Math.round(Math.max(room * Math.min(scale, 1), MIN_COMPACT_WIDTH)) : Math.round(Math.max(Math.min(DESKTOP_WIDTH * scale, room), MIN_WIDTH));
+	const headerHeight = compact ? 36 : 44;
+	const bodyHeight = compact ? 120 : 154;
+	const mediaHeight = Math.round(width * 9 / 16);
+	return {
+		compact,
+		width,
+		height: headerHeight + mediaHeight + bodyHeight,
+		heightNoMedia: headerHeight + bodyHeight,
+		headerHeight,
+		mediaHeight,
+		bodyHeight,
+		gap: spacing,
+		colGap: 20,
+		connector,
+		leftBase: connector,
+		rightBase: connector,
+		leftColumns: 1,
+		rightColumns: 1
+	};
+}
+/** Card height for an entry that does or does not carry a media item. */
+function cardHeight(metrics, hasMedia) {
+	return hasMedia ? metrics.height : metrics.heightNoMedia;
+}
+/** Centre-to-centre clearance a live-marker band of `half` px needs from a card. */
+function liveClearance(metrics, half) {
+	return metrics.height / 2 + half + metrics.gap;
+}
+function buildLanes(m, obstacles) {
+	const lanes = [];
+	const columns = Math.max(m.leftColumns, m.rightColumns);
+	for (let column = 0; column < columns; column++) {
+		const step = column * (m.width + m.colGap);
+		if (column < m.leftColumns) lanes.push({
+			side: "left",
+			column,
+			offset: m.leftBase + step,
+			busy: []
+		});
+		if (column < m.rightColumns) lanes.push({
+			side: "right",
+			column,
+			offset: m.rightBase + step,
+			busy: []
+		});
+	}
+	for (const lane of lanes) {
+		if (lane.column !== 0) continue;
+		for (const o of obstacles) lane.busy.push([o.y - o.half, o.y + o.half]);
+		lane.busy.sort((a, b) => a[0] - b[0]);
+	}
+	return lanes;
+}
+/** Smallest top >= desired where a card of height h clears every band by gap. */
+function firstFit(busy, desired, h, gap) {
+	let top = desired;
+	for (const [a, b] of busy) {
+		if (top + h + gap <= a) break;
+		if (top < b + gap) top = b + gap;
+	}
+	return top;
+}
+/**
+* Deterministic lane layout. Items are placed in order of their y; each card
+* wants to be centred on its milestone and takes the lane with the lowest
+* cost (downward displacement, plus a penalty per column further from the
+* rail and for repeating the previous side). Cards in one lane never overlap.
+* Milestone y values are never changed.
+*/
+function layoutPreviews(items, metrics, obstacles = []) {
+	const lanes = buildLanes(metrics, [...obstacles]);
+	const sorted = [...items].sort((a, b) => a.y - b.y || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+	const placed = [];
+	let lastSide = "right";
+	for (const item of sorted) {
+		const h = item.height ?? metrics.height;
+		const desired = item.y - h / 2;
+		let best = null;
+		for (const lane of lanes) {
+			const top = firstFit(lane.busy, desired, h, metrics.gap);
+			const cost = top - desired + lane.column * COLUMN_PENALTY + (lane.side === lastSide ? SAME_SIDE_PENALTY : 0);
+			if (best === null || cost < best.cost) best = {
+				lane,
+				top,
+				cost
+			};
+		}
+		if (best === null) continue;
+		best.lane.busy.push([best.top, best.top + h]);
+		best.lane.busy.sort((a, b) => a[0] - b[0]);
+		lastSide = best.lane.side;
+		placed.push({
+			id: item.id,
+			y: item.y,
+			side: best.lane.side,
+			column: best.lane.column,
+			top: best.top,
+			height: h,
+			offset: best.lane.offset,
+			dy: best.top + h / 2 - item.y
+		});
+	}
+	return placed;
+}
+//#endregion
+//#region src/hooks/useIsAdmin.ts
+/** Principal text of the signed-in caller, or null when anonymous. */
+function useCallerPrincipal() {
+	const { identity, isAuthenticated } = useInternetIdentity();
+	return isAuthenticated ? identity?.getPrincipal().toText() ?? null : null;
+}
+var adminQueryKeys = { isAdmin: (principal) => ["isAdmin", principal] };
+/** True only when the backend confirms the caller is an admin. */
+function useIsAdmin() {
+	const { actor, isFetching } = useActor(createActor);
+	const principal = useCallerPrincipal();
+	const query = useQuery({
+		queryKey: adminQueryKeys.isAdmin(principal),
+		queryFn: async () => {
+			if (!actor) return false;
+			try {
+				return await actor.isCallerAdmin();
+			} catch {
+				await actor._initialize_access_control();
+				return await actor.isCallerAdmin();
+			}
+		},
+		enabled: !!actor && !isFetching && !!principal,
+		staleTime: 6e4,
+		retry: 1,
+		retryDelay: 1500
+	});
+	return {
+		...query,
+		isAdmin: query.data === true,
+		/** Still resolving (signed in, but no answer yet). */
+		isPending: !!principal && query.data === void 0 && !query.isError
+	};
+}
 typeof window !== "undefined" && window.document && window.document.createElement;
 function composeEventHandlers(originalEventHandler, ourEventHandler, { checkForDefaultPrevented = true } = {}) {
 	return function handleEvent(event) {
@@ -53987,7 +61058,7 @@ var useLayoutEffect2 = globalThis?.document ? import_react.useLayoutEffect : () 
 //#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-id@1.1.1_@types+react@19.1.17_react@19.1.5/node_modules/@radix-ui/react-id/dist/index.mjs
 var useReactId = import_react[" useId ".trim().toString()] || (() => void 0);
 var count$1 = 0;
-function useId(deterministicId) {
+function useId$1(deterministicId) {
 	const [id, setId] = import_react.useState(useReactId());
 	useLayoutEffect2(() => {
 		if (!deterministicId) setId((reactId) => reactId ?? String(count$1++));
@@ -55525,9 +62596,9 @@ var Dialog$1 = (props) => {
 		scope: __scopeDialog,
 		triggerRef,
 		contentRef,
-		contentId: useId(),
-		titleId: useId(),
-		descriptionId: useId(),
+		contentId: useId$1(),
+		titleId: useId$1(),
+		descriptionId: useId$1(),
 		open,
 		onOpenChange: setOpen,
 		onOpenToggle: import_react.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
@@ -55586,12 +62657,12 @@ var DialogOverlay$1 = import_react.forwardRef((props, forwardedRef) => {
 	}) : null;
 });
 DialogOverlay$1.displayName = OVERLAY_NAME;
-var Slot$1 = /* @__PURE__ */ createSlot$1("DialogOverlay.RemoveScroll");
+var Slot$2 = /* @__PURE__ */ createSlot$1("DialogOverlay.RemoveScroll");
 var DialogOverlayImpl = import_react.forwardRef((props, forwardedRef) => {
 	const { __scopeDialog, ...overlayProps } = props;
 	const context = useDialogContext(OVERLAY_NAME, __scopeDialog);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReactRemoveScroll, {
-		as: Slot$1,
+		as: Slot$2,
 		allowPinchZoom: true,
 		shards: [context.contentRef],
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Primitive$1.div, {
@@ -55784,2561 +62855,6 @@ var Title = DialogTitle$1;
 var Description = DialogDescription$1;
 var Close = DialogClose$1;
 //#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/clsx@2.1.1/node_modules/clsx/dist/clsx.mjs
-function r(e) {
-	var t, f, n = "";
-	if ("string" == typeof e || "number" == typeof e) n += e;
-	else if ("object" == typeof e) if (Array.isArray(e)) {
-		var o = e.length;
-		for (t = 0; t < o; t++) e[t] && (f = r(e[t])) && (n && (n += " "), n += f);
-	} else for (f in e) e[f] && (n && (n += " "), n += f);
-	return n;
-}
-function clsx() {
-	for (var e, t, f = 0, n = "", o = arguments.length; f < o; f++) (e = arguments[f]) && (t = r(e)) && (n && (n += " "), n += t);
-	return n;
-}
-//#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/tailwind-merge@2.6.1/node_modules/tailwind-merge/dist/bundle-mjs.mjs
-var CLASS_PART_SEPARATOR = "-";
-var createClassGroupUtils = (config) => {
-	const classMap = createClassMap(config);
-	const { conflictingClassGroups, conflictingClassGroupModifiers } = config;
-	const getClassGroupId = (className) => {
-		const classParts = className.split(CLASS_PART_SEPARATOR);
-		if (classParts[0] === "" && classParts.length !== 1) classParts.shift();
-		return getGroupRecursive(classParts, classMap) || getGroupIdForArbitraryProperty(className);
-	};
-	const getConflictingClassGroupIds = (classGroupId, hasPostfixModifier) => {
-		const conflicts = conflictingClassGroups[classGroupId] || [];
-		if (hasPostfixModifier && conflictingClassGroupModifiers[classGroupId]) return [...conflicts, ...conflictingClassGroupModifiers[classGroupId]];
-		return conflicts;
-	};
-	return {
-		getClassGroupId,
-		getConflictingClassGroupIds
-	};
-};
-var getGroupRecursive = (classParts, classPartObject) => {
-	if (classParts.length === 0) return classPartObject.classGroupId;
-	const currentClassPart = classParts[0];
-	const nextClassPartObject = classPartObject.nextPart.get(currentClassPart);
-	const classGroupFromNextClassPart = nextClassPartObject ? getGroupRecursive(classParts.slice(1), nextClassPartObject) : void 0;
-	if (classGroupFromNextClassPart) return classGroupFromNextClassPart;
-	if (classPartObject.validators.length === 0) return;
-	const classRest = classParts.join(CLASS_PART_SEPARATOR);
-	return classPartObject.validators.find(({ validator }) => validator(classRest))?.classGroupId;
-};
-var arbitraryPropertyRegex = /^\[(.+)\]$/;
-var getGroupIdForArbitraryProperty = (className) => {
-	if (arbitraryPropertyRegex.test(className)) {
-		const arbitraryPropertyClassName = arbitraryPropertyRegex.exec(className)[1];
-		const property = arbitraryPropertyClassName?.substring(0, arbitraryPropertyClassName.indexOf(":"));
-		if (property) return "arbitrary.." + property;
-	}
-};
-/**
-* Exported for testing only
-*/
-var createClassMap = (config) => {
-	const { theme, prefix } = config;
-	const classMap = {
-		nextPart: /* @__PURE__ */ new Map(),
-		validators: []
-	};
-	getPrefixedClassGroupEntries(Object.entries(config.classGroups), prefix).forEach(([classGroupId, classGroup]) => {
-		processClassesRecursively(classGroup, classMap, classGroupId, theme);
-	});
-	return classMap;
-};
-var processClassesRecursively = (classGroup, classPartObject, classGroupId, theme) => {
-	classGroup.forEach((classDefinition) => {
-		if (typeof classDefinition === "string") {
-			const classPartObjectToEdit = classDefinition === "" ? classPartObject : getPart(classPartObject, classDefinition);
-			classPartObjectToEdit.classGroupId = classGroupId;
-			return;
-		}
-		if (typeof classDefinition === "function") {
-			if (isThemeGetter(classDefinition)) {
-				processClassesRecursively(classDefinition(theme), classPartObject, classGroupId, theme);
-				return;
-			}
-			classPartObject.validators.push({
-				validator: classDefinition,
-				classGroupId
-			});
-			return;
-		}
-		Object.entries(classDefinition).forEach(([key, classGroup]) => {
-			processClassesRecursively(classGroup, getPart(classPartObject, key), classGroupId, theme);
-		});
-	});
-};
-var getPart = (classPartObject, path) => {
-	let currentClassPartObject = classPartObject;
-	path.split(CLASS_PART_SEPARATOR).forEach((pathPart) => {
-		if (!currentClassPartObject.nextPart.has(pathPart)) currentClassPartObject.nextPart.set(pathPart, {
-			nextPart: /* @__PURE__ */ new Map(),
-			validators: []
-		});
-		currentClassPartObject = currentClassPartObject.nextPart.get(pathPart);
-	});
-	return currentClassPartObject;
-};
-var isThemeGetter = (func) => func.isThemeGetter;
-var getPrefixedClassGroupEntries = (classGroupEntries, prefix) => {
-	if (!prefix) return classGroupEntries;
-	return classGroupEntries.map(([classGroupId, classGroup]) => {
-		return [classGroupId, classGroup.map((classDefinition) => {
-			if (typeof classDefinition === "string") return prefix + classDefinition;
-			if (typeof classDefinition === "object") return Object.fromEntries(Object.entries(classDefinition).map(([key, value]) => [prefix + key, value]));
-			return classDefinition;
-		})];
-	});
-};
-var createLruCache = (maxCacheSize) => {
-	if (maxCacheSize < 1) return {
-		get: () => void 0,
-		set: () => {}
-	};
-	let cacheSize = 0;
-	let cache = /* @__PURE__ */ new Map();
-	let previousCache = /* @__PURE__ */ new Map();
-	const update = (key, value) => {
-		cache.set(key, value);
-		cacheSize++;
-		if (cacheSize > maxCacheSize) {
-			cacheSize = 0;
-			previousCache = cache;
-			cache = /* @__PURE__ */ new Map();
-		}
-	};
-	return {
-		get(key) {
-			let value = cache.get(key);
-			if (value !== void 0) return value;
-			if ((value = previousCache.get(key)) !== void 0) {
-				update(key, value);
-				return value;
-			}
-		},
-		set(key, value) {
-			if (cache.has(key)) cache.set(key, value);
-			else update(key, value);
-		}
-	};
-};
-var IMPORTANT_MODIFIER = "!";
-var createParseClassName = (config) => {
-	const { separator, experimentalParseClassName } = config;
-	const isSeparatorSingleCharacter = separator.length === 1;
-	const firstSeparatorCharacter = separator[0];
-	const separatorLength = separator.length;
-	const parseClassName = (className) => {
-		const modifiers = [];
-		let bracketDepth = 0;
-		let modifierStart = 0;
-		let postfixModifierPosition;
-		for (let index = 0; index < className.length; index++) {
-			let currentCharacter = className[index];
-			if (bracketDepth === 0) {
-				if (currentCharacter === firstSeparatorCharacter && (isSeparatorSingleCharacter || className.slice(index, index + separatorLength) === separator)) {
-					modifiers.push(className.slice(modifierStart, index));
-					modifierStart = index + separatorLength;
-					continue;
-				}
-				if (currentCharacter === "/") {
-					postfixModifierPosition = index;
-					continue;
-				}
-			}
-			if (currentCharacter === "[") bracketDepth++;
-			else if (currentCharacter === "]") bracketDepth--;
-		}
-		const baseClassNameWithImportantModifier = modifiers.length === 0 ? className : className.substring(modifierStart);
-		const hasImportantModifier = baseClassNameWithImportantModifier.startsWith(IMPORTANT_MODIFIER);
-		return {
-			modifiers,
-			hasImportantModifier,
-			baseClassName: hasImportantModifier ? baseClassNameWithImportantModifier.substring(1) : baseClassNameWithImportantModifier,
-			maybePostfixModifierPosition: postfixModifierPosition && postfixModifierPosition > modifierStart ? postfixModifierPosition - modifierStart : void 0
-		};
-	};
-	if (experimentalParseClassName) return (className) => experimentalParseClassName({
-		className,
-		parseClassName
-	});
-	return parseClassName;
-};
-/**
-* Sorts modifiers according to following schema:
-* - Predefined modifiers are sorted alphabetically
-* - When an arbitrary variant appears, it must be preserved which modifiers are before and after it
-*/
-var sortModifiers = (modifiers) => {
-	if (modifiers.length <= 1) return modifiers;
-	const sortedModifiers = [];
-	let unsortedModifiers = [];
-	modifiers.forEach((modifier) => {
-		if (modifier[0] === "[") {
-			sortedModifiers.push(...unsortedModifiers.sort(), modifier);
-			unsortedModifiers = [];
-		} else unsortedModifiers.push(modifier);
-	});
-	sortedModifiers.push(...unsortedModifiers.sort());
-	return sortedModifiers;
-};
-var createConfigUtils = (config) => ({
-	cache: createLruCache(config.cacheSize),
-	parseClassName: createParseClassName(config),
-	...createClassGroupUtils(config)
-});
-var SPLIT_CLASSES_REGEX = /\s+/;
-var mergeClassList = (classList, configUtils) => {
-	const { parseClassName, getClassGroupId, getConflictingClassGroupIds } = configUtils;
-	/**
-	* Set of classGroupIds in following format:
-	* `{importantModifier}{variantModifiers}{classGroupId}`
-	* @example 'float'
-	* @example 'hover:focus:bg-color'
-	* @example 'md:!pr'
-	*/
-	const classGroupsInConflict = [];
-	const classNames = classList.trim().split(SPLIT_CLASSES_REGEX);
-	let result = "";
-	for (let index = classNames.length - 1; index >= 0; index -= 1) {
-		const originalClassName = classNames[index];
-		const { modifiers, hasImportantModifier, baseClassName, maybePostfixModifierPosition } = parseClassName(originalClassName);
-		let hasPostfixModifier = Boolean(maybePostfixModifierPosition);
-		let classGroupId = getClassGroupId(hasPostfixModifier ? baseClassName.substring(0, maybePostfixModifierPosition) : baseClassName);
-		if (!classGroupId) {
-			if (!hasPostfixModifier) {
-				result = originalClassName + (result.length > 0 ? " " + result : result);
-				continue;
-			}
-			classGroupId = getClassGroupId(baseClassName);
-			if (!classGroupId) {
-				result = originalClassName + (result.length > 0 ? " " + result : result);
-				continue;
-			}
-			hasPostfixModifier = false;
-		}
-		const variantModifier = sortModifiers(modifiers).join(":");
-		const modifierId = hasImportantModifier ? variantModifier + IMPORTANT_MODIFIER : variantModifier;
-		const classId = modifierId + classGroupId;
-		if (classGroupsInConflict.includes(classId)) continue;
-		classGroupsInConflict.push(classId);
-		const conflictGroups = getConflictingClassGroupIds(classGroupId, hasPostfixModifier);
-		for (let i = 0; i < conflictGroups.length; ++i) {
-			const group = conflictGroups[i];
-			classGroupsInConflict.push(modifierId + group);
-		}
-		result = originalClassName + (result.length > 0 ? " " + result : result);
-	}
-	return result;
-};
-/**
-* The code in this file is copied from https://github.com/lukeed/clsx and modified to suit the needs of tailwind-merge better.
-*
-* Specifically:
-* - Runtime code from https://github.com/lukeed/clsx/blob/v1.2.1/src/index.js
-* - TypeScript types from https://github.com/lukeed/clsx/blob/v1.2.1/clsx.d.ts
-*
-* Original code has MIT license: Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
-*/
-function twJoin() {
-	let index = 0;
-	let argument;
-	let resolvedValue;
-	let string = "";
-	while (index < arguments.length) if (argument = arguments[index++]) {
-		if (resolvedValue = toValue(argument)) {
-			string && (string += " ");
-			string += resolvedValue;
-		}
-	}
-	return string;
-}
-var toValue = (mix) => {
-	if (typeof mix === "string") return mix;
-	let resolvedValue;
-	let string = "";
-	for (let k = 0; k < mix.length; k++) if (mix[k]) {
-		if (resolvedValue = toValue(mix[k])) {
-			string && (string += " ");
-			string += resolvedValue;
-		}
-	}
-	return string;
-};
-function createTailwindMerge(createConfigFirst, ...createConfigRest) {
-	let configUtils;
-	let cacheGet;
-	let cacheSet;
-	let functionToCall = initTailwindMerge;
-	function initTailwindMerge(classList) {
-		configUtils = createConfigUtils(createConfigRest.reduce((previousConfig, createConfigCurrent) => createConfigCurrent(previousConfig), createConfigFirst()));
-		cacheGet = configUtils.cache.get;
-		cacheSet = configUtils.cache.set;
-		functionToCall = tailwindMerge;
-		return tailwindMerge(classList);
-	}
-	function tailwindMerge(classList) {
-		const cachedResult = cacheGet(classList);
-		if (cachedResult) return cachedResult;
-		const result = mergeClassList(classList, configUtils);
-		cacheSet(classList, result);
-		return result;
-	}
-	return function callTailwindMerge() {
-		return functionToCall(twJoin.apply(null, arguments));
-	};
-}
-var fromTheme = (key) => {
-	const themeGetter = (theme) => theme[key] || [];
-	themeGetter.isThemeGetter = true;
-	return themeGetter;
-};
-var arbitraryValueRegex = /^\[(?:([a-z-]+):)?(.+)\]$/i;
-var fractionRegex = /^\d+\/\d+$/;
-var stringLengths = /*#__PURE__*/ new Set([
-	"px",
-	"full",
-	"screen"
-]);
-var tshirtUnitRegex = /^(\d+(\.\d+)?)?(xs|sm|md|lg|xl)$/;
-var lengthUnitRegex = /\d+(%|px|r?em|[sdl]?v([hwib]|min|max)|pt|pc|in|cm|mm|cap|ch|ex|r?lh|cq(w|h|i|b|min|max))|\b(calc|min|max|clamp)\(.+\)|^0$/;
-var colorFunctionRegex = /^(rgba?|hsla?|hwb|(ok)?(lab|lch)|color-mix)\(.+\)$/;
-var shadowRegex = /^(inset_)?-?((\d+)?\.?(\d+)[a-z]+|0)_-?((\d+)?\.?(\d+)[a-z]+|0)/;
-var imageRegex = /^(url|image|image-set|cross-fade|element|(repeating-)?(linear|radial|conic)-gradient)\(.+\)$/;
-var isLength = (value) => isNumber$1(value) || stringLengths.has(value) || fractionRegex.test(value);
-var isArbitraryLength = (value) => getIsArbitraryValue(value, "length", isLengthOnly);
-var isNumber$1 = (value) => Boolean(value) && !Number.isNaN(Number(value));
-var isArbitraryNumber = (value) => getIsArbitraryValue(value, "number", isNumber$1);
-var isInteger = (value) => Boolean(value) && Number.isInteger(Number(value));
-var isPercent = (value) => value.endsWith("%") && isNumber$1(value.slice(0, -1));
-var isArbitraryValue = (value) => arbitraryValueRegex.test(value);
-var isTshirtSize = (value) => tshirtUnitRegex.test(value);
-var sizeLabels = /*#__PURE__*/ new Set([
-	"length",
-	"size",
-	"percentage"
-]);
-var isArbitrarySize = (value) => getIsArbitraryValue(value, sizeLabels, isNever);
-var isArbitraryPosition = (value) => getIsArbitraryValue(value, "position", isNever);
-var imageLabels = /*#__PURE__*/ new Set(["image", "url"]);
-var isArbitraryImage = (value) => getIsArbitraryValue(value, imageLabels, isImage);
-var isArbitraryShadow = (value) => getIsArbitraryValue(value, "", isShadow);
-var isAny = () => true;
-var getIsArbitraryValue = (value, label, testValue) => {
-	const result = arbitraryValueRegex.exec(value);
-	if (result) {
-		if (result[1]) return typeof label === "string" ? result[1] === label : label.has(result[1]);
-		return testValue(result[2]);
-	}
-	return false;
-};
-var isLengthOnly = (value) => lengthUnitRegex.test(value) && !colorFunctionRegex.test(value);
-var isNever = () => false;
-var isShadow = (value) => shadowRegex.test(value);
-var isImage = (value) => imageRegex.test(value);
-var getDefaultConfig = () => {
-	const colors = fromTheme("colors");
-	const spacing = fromTheme("spacing");
-	const blur = fromTheme("blur");
-	const brightness = fromTheme("brightness");
-	const borderColor = fromTheme("borderColor");
-	const borderRadius = fromTheme("borderRadius");
-	const borderSpacing = fromTheme("borderSpacing");
-	const borderWidth = fromTheme("borderWidth");
-	const contrast = fromTheme("contrast");
-	const grayscale = fromTheme("grayscale");
-	const hueRotate = fromTheme("hueRotate");
-	const invert = fromTheme("invert");
-	const gap = fromTheme("gap");
-	const gradientColorStops = fromTheme("gradientColorStops");
-	const gradientColorStopPositions = fromTheme("gradientColorStopPositions");
-	const inset = fromTheme("inset");
-	const margin = fromTheme("margin");
-	const opacity = fromTheme("opacity");
-	const padding = fromTheme("padding");
-	const saturate = fromTheme("saturate");
-	const scale = fromTheme("scale");
-	const sepia = fromTheme("sepia");
-	const skew = fromTheme("skew");
-	const space = fromTheme("space");
-	const translate = fromTheme("translate");
-	const getOverscroll = () => [
-		"auto",
-		"contain",
-		"none"
-	];
-	const getOverflow = () => [
-		"auto",
-		"hidden",
-		"clip",
-		"visible",
-		"scroll"
-	];
-	const getSpacingWithAutoAndArbitrary = () => [
-		"auto",
-		isArbitraryValue,
-		spacing
-	];
-	const getSpacingWithArbitrary = () => [isArbitraryValue, spacing];
-	const getLengthWithEmptyAndArbitrary = () => [
-		"",
-		isLength,
-		isArbitraryLength
-	];
-	const getNumberWithAutoAndArbitrary = () => [
-		"auto",
-		isNumber$1,
-		isArbitraryValue
-	];
-	const getPositions = () => [
-		"bottom",
-		"center",
-		"left",
-		"left-bottom",
-		"left-top",
-		"right",
-		"right-bottom",
-		"right-top",
-		"top"
-	];
-	const getLineStyles = () => [
-		"solid",
-		"dashed",
-		"dotted",
-		"double",
-		"none"
-	];
-	const getBlendModes = () => [
-		"normal",
-		"multiply",
-		"screen",
-		"overlay",
-		"darken",
-		"lighten",
-		"color-dodge",
-		"color-burn",
-		"hard-light",
-		"soft-light",
-		"difference",
-		"exclusion",
-		"hue",
-		"saturation",
-		"color",
-		"luminosity"
-	];
-	const getAlign = () => [
-		"start",
-		"end",
-		"center",
-		"between",
-		"around",
-		"evenly",
-		"stretch"
-	];
-	const getZeroAndEmpty = () => [
-		"",
-		"0",
-		isArbitraryValue
-	];
-	const getBreaks = () => [
-		"auto",
-		"avoid",
-		"all",
-		"avoid-page",
-		"page",
-		"left",
-		"right",
-		"column"
-	];
-	const getNumberAndArbitrary = () => [isNumber$1, isArbitraryValue];
-	return {
-		cacheSize: 500,
-		separator: ":",
-		theme: {
-			colors: [isAny],
-			spacing: [isLength, isArbitraryLength],
-			blur: [
-				"none",
-				"",
-				isTshirtSize,
-				isArbitraryValue
-			],
-			brightness: getNumberAndArbitrary(),
-			borderColor: [colors],
-			borderRadius: [
-				"none",
-				"",
-				"full",
-				isTshirtSize,
-				isArbitraryValue
-			],
-			borderSpacing: getSpacingWithArbitrary(),
-			borderWidth: getLengthWithEmptyAndArbitrary(),
-			contrast: getNumberAndArbitrary(),
-			grayscale: getZeroAndEmpty(),
-			hueRotate: getNumberAndArbitrary(),
-			invert: getZeroAndEmpty(),
-			gap: getSpacingWithArbitrary(),
-			gradientColorStops: [colors],
-			gradientColorStopPositions: [isPercent, isArbitraryLength],
-			inset: getSpacingWithAutoAndArbitrary(),
-			margin: getSpacingWithAutoAndArbitrary(),
-			opacity: getNumberAndArbitrary(),
-			padding: getSpacingWithArbitrary(),
-			saturate: getNumberAndArbitrary(),
-			scale: getNumberAndArbitrary(),
-			sepia: getZeroAndEmpty(),
-			skew: getNumberAndArbitrary(),
-			space: getSpacingWithArbitrary(),
-			translate: getSpacingWithArbitrary()
-		},
-		classGroups: {
-			/**
-			* Aspect Ratio
-			* @see https://tailwindcss.com/docs/aspect-ratio
-			*/
-			aspect: [{ aspect: [
-				"auto",
-				"square",
-				"video",
-				isArbitraryValue
-			] }],
-			/**
-			* Container
-			* @see https://tailwindcss.com/docs/container
-			*/
-			container: ["container"],
-			/**
-			* Columns
-			* @see https://tailwindcss.com/docs/columns
-			*/
-			columns: [{ columns: [isTshirtSize] }],
-			/**
-			* Break After
-			* @see https://tailwindcss.com/docs/break-after
-			*/
-			"break-after": [{ "break-after": getBreaks() }],
-			/**
-			* Break Before
-			* @see https://tailwindcss.com/docs/break-before
-			*/
-			"break-before": [{ "break-before": getBreaks() }],
-			/**
-			* Break Inside
-			* @see https://tailwindcss.com/docs/break-inside
-			*/
-			"break-inside": [{ "break-inside": [
-				"auto",
-				"avoid",
-				"avoid-page",
-				"avoid-column"
-			] }],
-			/**
-			* Box Decoration Break
-			* @see https://tailwindcss.com/docs/box-decoration-break
-			*/
-			"box-decoration": [{ "box-decoration": ["slice", "clone"] }],
-			/**
-			* Box Sizing
-			* @see https://tailwindcss.com/docs/box-sizing
-			*/
-			box: [{ box: ["border", "content"] }],
-			/**
-			* Display
-			* @see https://tailwindcss.com/docs/display
-			*/
-			display: [
-				"block",
-				"inline-block",
-				"inline",
-				"flex",
-				"inline-flex",
-				"table",
-				"inline-table",
-				"table-caption",
-				"table-cell",
-				"table-column",
-				"table-column-group",
-				"table-footer-group",
-				"table-header-group",
-				"table-row-group",
-				"table-row",
-				"flow-root",
-				"grid",
-				"inline-grid",
-				"contents",
-				"list-item",
-				"hidden"
-			],
-			/**
-			* Floats
-			* @see https://tailwindcss.com/docs/float
-			*/
-			float: [{ float: [
-				"right",
-				"left",
-				"none",
-				"start",
-				"end"
-			] }],
-			/**
-			* Clear
-			* @see https://tailwindcss.com/docs/clear
-			*/
-			clear: [{ clear: [
-				"left",
-				"right",
-				"both",
-				"none",
-				"start",
-				"end"
-			] }],
-			/**
-			* Isolation
-			* @see https://tailwindcss.com/docs/isolation
-			*/
-			isolation: ["isolate", "isolation-auto"],
-			/**
-			* Object Fit
-			* @see https://tailwindcss.com/docs/object-fit
-			*/
-			"object-fit": [{ object: [
-				"contain",
-				"cover",
-				"fill",
-				"none",
-				"scale-down"
-			] }],
-			/**
-			* Object Position
-			* @see https://tailwindcss.com/docs/object-position
-			*/
-			"object-position": [{ object: [...getPositions(), isArbitraryValue] }],
-			/**
-			* Overflow
-			* @see https://tailwindcss.com/docs/overflow
-			*/
-			overflow: [{ overflow: getOverflow() }],
-			/**
-			* Overflow X
-			* @see https://tailwindcss.com/docs/overflow
-			*/
-			"overflow-x": [{ "overflow-x": getOverflow() }],
-			/**
-			* Overflow Y
-			* @see https://tailwindcss.com/docs/overflow
-			*/
-			"overflow-y": [{ "overflow-y": getOverflow() }],
-			/**
-			* Overscroll Behavior
-			* @see https://tailwindcss.com/docs/overscroll-behavior
-			*/
-			overscroll: [{ overscroll: getOverscroll() }],
-			/**
-			* Overscroll Behavior X
-			* @see https://tailwindcss.com/docs/overscroll-behavior
-			*/
-			"overscroll-x": [{ "overscroll-x": getOverscroll() }],
-			/**
-			* Overscroll Behavior Y
-			* @see https://tailwindcss.com/docs/overscroll-behavior
-			*/
-			"overscroll-y": [{ "overscroll-y": getOverscroll() }],
-			/**
-			* Position
-			* @see https://tailwindcss.com/docs/position
-			*/
-			position: [
-				"static",
-				"fixed",
-				"absolute",
-				"relative",
-				"sticky"
-			],
-			/**
-			* Top / Right / Bottom / Left
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			inset: [{ inset: [inset] }],
-			/**
-			* Right / Left
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			"inset-x": [{ "inset-x": [inset] }],
-			/**
-			* Top / Bottom
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			"inset-y": [{ "inset-y": [inset] }],
-			/**
-			* Start
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			start: [{ start: [inset] }],
-			/**
-			* End
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			end: [{ end: [inset] }],
-			/**
-			* Top
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			top: [{ top: [inset] }],
-			/**
-			* Right
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			right: [{ right: [inset] }],
-			/**
-			* Bottom
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			bottom: [{ bottom: [inset] }],
-			/**
-			* Left
-			* @see https://tailwindcss.com/docs/top-right-bottom-left
-			*/
-			left: [{ left: [inset] }],
-			/**
-			* Visibility
-			* @see https://tailwindcss.com/docs/visibility
-			*/
-			visibility: [
-				"visible",
-				"invisible",
-				"collapse"
-			],
-			/**
-			* Z-Index
-			* @see https://tailwindcss.com/docs/z-index
-			*/
-			z: [{ z: [
-				"auto",
-				isInteger,
-				isArbitraryValue
-			] }],
-			/**
-			* Flex Basis
-			* @see https://tailwindcss.com/docs/flex-basis
-			*/
-			basis: [{ basis: getSpacingWithAutoAndArbitrary() }],
-			/**
-			* Flex Direction
-			* @see https://tailwindcss.com/docs/flex-direction
-			*/
-			"flex-direction": [{ flex: [
-				"row",
-				"row-reverse",
-				"col",
-				"col-reverse"
-			] }],
-			/**
-			* Flex Wrap
-			* @see https://tailwindcss.com/docs/flex-wrap
-			*/
-			"flex-wrap": [{ flex: [
-				"wrap",
-				"wrap-reverse",
-				"nowrap"
-			] }],
-			/**
-			* Flex
-			* @see https://tailwindcss.com/docs/flex
-			*/
-			flex: [{ flex: [
-				"1",
-				"auto",
-				"initial",
-				"none",
-				isArbitraryValue
-			] }],
-			/**
-			* Flex Grow
-			* @see https://tailwindcss.com/docs/flex-grow
-			*/
-			grow: [{ grow: getZeroAndEmpty() }],
-			/**
-			* Flex Shrink
-			* @see https://tailwindcss.com/docs/flex-shrink
-			*/
-			shrink: [{ shrink: getZeroAndEmpty() }],
-			/**
-			* Order
-			* @see https://tailwindcss.com/docs/order
-			*/
-			order: [{ order: [
-				"first",
-				"last",
-				"none",
-				isInteger,
-				isArbitraryValue
-			] }],
-			/**
-			* Grid Template Columns
-			* @see https://tailwindcss.com/docs/grid-template-columns
-			*/
-			"grid-cols": [{ "grid-cols": [isAny] }],
-			/**
-			* Grid Column Start / End
-			* @see https://tailwindcss.com/docs/grid-column
-			*/
-			"col-start-end": [{ col: [
-				"auto",
-				{ span: [
-					"full",
-					isInteger,
-					isArbitraryValue
-				] },
-				isArbitraryValue
-			] }],
-			/**
-			* Grid Column Start
-			* @see https://tailwindcss.com/docs/grid-column
-			*/
-			"col-start": [{ "col-start": getNumberWithAutoAndArbitrary() }],
-			/**
-			* Grid Column End
-			* @see https://tailwindcss.com/docs/grid-column
-			*/
-			"col-end": [{ "col-end": getNumberWithAutoAndArbitrary() }],
-			/**
-			* Grid Template Rows
-			* @see https://tailwindcss.com/docs/grid-template-rows
-			*/
-			"grid-rows": [{ "grid-rows": [isAny] }],
-			/**
-			* Grid Row Start / End
-			* @see https://tailwindcss.com/docs/grid-row
-			*/
-			"row-start-end": [{ row: [
-				"auto",
-				{ span: [isInteger, isArbitraryValue] },
-				isArbitraryValue
-			] }],
-			/**
-			* Grid Row Start
-			* @see https://tailwindcss.com/docs/grid-row
-			*/
-			"row-start": [{ "row-start": getNumberWithAutoAndArbitrary() }],
-			/**
-			* Grid Row End
-			* @see https://tailwindcss.com/docs/grid-row
-			*/
-			"row-end": [{ "row-end": getNumberWithAutoAndArbitrary() }],
-			/**
-			* Grid Auto Flow
-			* @see https://tailwindcss.com/docs/grid-auto-flow
-			*/
-			"grid-flow": [{ "grid-flow": [
-				"row",
-				"col",
-				"dense",
-				"row-dense",
-				"col-dense"
-			] }],
-			/**
-			* Grid Auto Columns
-			* @see https://tailwindcss.com/docs/grid-auto-columns
-			*/
-			"auto-cols": [{ "auto-cols": [
-				"auto",
-				"min",
-				"max",
-				"fr",
-				isArbitraryValue
-			] }],
-			/**
-			* Grid Auto Rows
-			* @see https://tailwindcss.com/docs/grid-auto-rows
-			*/
-			"auto-rows": [{ "auto-rows": [
-				"auto",
-				"min",
-				"max",
-				"fr",
-				isArbitraryValue
-			] }],
-			/**
-			* Gap
-			* @see https://tailwindcss.com/docs/gap
-			*/
-			gap: [{ gap: [gap] }],
-			/**
-			* Gap X
-			* @see https://tailwindcss.com/docs/gap
-			*/
-			"gap-x": [{ "gap-x": [gap] }],
-			/**
-			* Gap Y
-			* @see https://tailwindcss.com/docs/gap
-			*/
-			"gap-y": [{ "gap-y": [gap] }],
-			/**
-			* Justify Content
-			* @see https://tailwindcss.com/docs/justify-content
-			*/
-			"justify-content": [{ justify: ["normal", ...getAlign()] }],
-			/**
-			* Justify Items
-			* @see https://tailwindcss.com/docs/justify-items
-			*/
-			"justify-items": [{ "justify-items": [
-				"start",
-				"end",
-				"center",
-				"stretch"
-			] }],
-			/**
-			* Justify Self
-			* @see https://tailwindcss.com/docs/justify-self
-			*/
-			"justify-self": [{ "justify-self": [
-				"auto",
-				"start",
-				"end",
-				"center",
-				"stretch"
-			] }],
-			/**
-			* Align Content
-			* @see https://tailwindcss.com/docs/align-content
-			*/
-			"align-content": [{ content: [
-				"normal",
-				...getAlign(),
-				"baseline"
-			] }],
-			/**
-			* Align Items
-			* @see https://tailwindcss.com/docs/align-items
-			*/
-			"align-items": [{ items: [
-				"start",
-				"end",
-				"center",
-				"baseline",
-				"stretch"
-			] }],
-			/**
-			* Align Self
-			* @see https://tailwindcss.com/docs/align-self
-			*/
-			"align-self": [{ self: [
-				"auto",
-				"start",
-				"end",
-				"center",
-				"stretch",
-				"baseline"
-			] }],
-			/**
-			* Place Content
-			* @see https://tailwindcss.com/docs/place-content
-			*/
-			"place-content": [{ "place-content": [...getAlign(), "baseline"] }],
-			/**
-			* Place Items
-			* @see https://tailwindcss.com/docs/place-items
-			*/
-			"place-items": [{ "place-items": [
-				"start",
-				"end",
-				"center",
-				"baseline",
-				"stretch"
-			] }],
-			/**
-			* Place Self
-			* @see https://tailwindcss.com/docs/place-self
-			*/
-			"place-self": [{ "place-self": [
-				"auto",
-				"start",
-				"end",
-				"center",
-				"stretch"
-			] }],
-			/**
-			* Padding
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			p: [{ p: [padding] }],
-			/**
-			* Padding X
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			px: [{ px: [padding] }],
-			/**
-			* Padding Y
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			py: [{ py: [padding] }],
-			/**
-			* Padding Start
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			ps: [{ ps: [padding] }],
-			/**
-			* Padding End
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			pe: [{ pe: [padding] }],
-			/**
-			* Padding Top
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			pt: [{ pt: [padding] }],
-			/**
-			* Padding Right
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			pr: [{ pr: [padding] }],
-			/**
-			* Padding Bottom
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			pb: [{ pb: [padding] }],
-			/**
-			* Padding Left
-			* @see https://tailwindcss.com/docs/padding
-			*/
-			pl: [{ pl: [padding] }],
-			/**
-			* Margin
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			m: [{ m: [margin] }],
-			/**
-			* Margin X
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			mx: [{ mx: [margin] }],
-			/**
-			* Margin Y
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			my: [{ my: [margin] }],
-			/**
-			* Margin Start
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			ms: [{ ms: [margin] }],
-			/**
-			* Margin End
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			me: [{ me: [margin] }],
-			/**
-			* Margin Top
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			mt: [{ mt: [margin] }],
-			/**
-			* Margin Right
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			mr: [{ mr: [margin] }],
-			/**
-			* Margin Bottom
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			mb: [{ mb: [margin] }],
-			/**
-			* Margin Left
-			* @see https://tailwindcss.com/docs/margin
-			*/
-			ml: [{ ml: [margin] }],
-			/**
-			* Space Between X
-			* @see https://tailwindcss.com/docs/space
-			*/
-			"space-x": [{ "space-x": [space] }],
-			/**
-			* Space Between X Reverse
-			* @see https://tailwindcss.com/docs/space
-			*/
-			"space-x-reverse": ["space-x-reverse"],
-			/**
-			* Space Between Y
-			* @see https://tailwindcss.com/docs/space
-			*/
-			"space-y": [{ "space-y": [space] }],
-			/**
-			* Space Between Y Reverse
-			* @see https://tailwindcss.com/docs/space
-			*/
-			"space-y-reverse": ["space-y-reverse"],
-			/**
-			* Width
-			* @see https://tailwindcss.com/docs/width
-			*/
-			w: [{ w: [
-				"auto",
-				"min",
-				"max",
-				"fit",
-				"svw",
-				"lvw",
-				"dvw",
-				isArbitraryValue,
-				spacing
-			] }],
-			/**
-			* Min-Width
-			* @see https://tailwindcss.com/docs/min-width
-			*/
-			"min-w": [{ "min-w": [
-				isArbitraryValue,
-				spacing,
-				"min",
-				"max",
-				"fit"
-			] }],
-			/**
-			* Max-Width
-			* @see https://tailwindcss.com/docs/max-width
-			*/
-			"max-w": [{ "max-w": [
-				isArbitraryValue,
-				spacing,
-				"none",
-				"full",
-				"min",
-				"max",
-				"fit",
-				"prose",
-				{ screen: [isTshirtSize] },
-				isTshirtSize
-			] }],
-			/**
-			* Height
-			* @see https://tailwindcss.com/docs/height
-			*/
-			h: [{ h: [
-				isArbitraryValue,
-				spacing,
-				"auto",
-				"min",
-				"max",
-				"fit",
-				"svh",
-				"lvh",
-				"dvh"
-			] }],
-			/**
-			* Min-Height
-			* @see https://tailwindcss.com/docs/min-height
-			*/
-			"min-h": [{ "min-h": [
-				isArbitraryValue,
-				spacing,
-				"min",
-				"max",
-				"fit",
-				"svh",
-				"lvh",
-				"dvh"
-			] }],
-			/**
-			* Max-Height
-			* @see https://tailwindcss.com/docs/max-height
-			*/
-			"max-h": [{ "max-h": [
-				isArbitraryValue,
-				spacing,
-				"min",
-				"max",
-				"fit",
-				"svh",
-				"lvh",
-				"dvh"
-			] }],
-			/**
-			* Size
-			* @see https://tailwindcss.com/docs/size
-			*/
-			size: [{ size: [
-				isArbitraryValue,
-				spacing,
-				"auto",
-				"min",
-				"max",
-				"fit"
-			] }],
-			/**
-			* Font Size
-			* @see https://tailwindcss.com/docs/font-size
-			*/
-			"font-size": [{ text: [
-				"base",
-				isTshirtSize,
-				isArbitraryLength
-			] }],
-			/**
-			* Font Smoothing
-			* @see https://tailwindcss.com/docs/font-smoothing
-			*/
-			"font-smoothing": ["antialiased", "subpixel-antialiased"],
-			/**
-			* Font Style
-			* @see https://tailwindcss.com/docs/font-style
-			*/
-			"font-style": ["italic", "not-italic"],
-			/**
-			* Font Weight
-			* @see https://tailwindcss.com/docs/font-weight
-			*/
-			"font-weight": [{ font: [
-				"thin",
-				"extralight",
-				"light",
-				"normal",
-				"medium",
-				"semibold",
-				"bold",
-				"extrabold",
-				"black",
-				isArbitraryNumber
-			] }],
-			/**
-			* Font Family
-			* @see https://tailwindcss.com/docs/font-family
-			*/
-			"font-family": [{ font: [isAny] }],
-			/**
-			* Font Variant Numeric
-			* @see https://tailwindcss.com/docs/font-variant-numeric
-			*/
-			"fvn-normal": ["normal-nums"],
-			/**
-			* Font Variant Numeric
-			* @see https://tailwindcss.com/docs/font-variant-numeric
-			*/
-			"fvn-ordinal": ["ordinal"],
-			/**
-			* Font Variant Numeric
-			* @see https://tailwindcss.com/docs/font-variant-numeric
-			*/
-			"fvn-slashed-zero": ["slashed-zero"],
-			/**
-			* Font Variant Numeric
-			* @see https://tailwindcss.com/docs/font-variant-numeric
-			*/
-			"fvn-figure": ["lining-nums", "oldstyle-nums"],
-			/**
-			* Font Variant Numeric
-			* @see https://tailwindcss.com/docs/font-variant-numeric
-			*/
-			"fvn-spacing": ["proportional-nums", "tabular-nums"],
-			/**
-			* Font Variant Numeric
-			* @see https://tailwindcss.com/docs/font-variant-numeric
-			*/
-			"fvn-fraction": ["diagonal-fractions", "stacked-fractions"],
-			/**
-			* Letter Spacing
-			* @see https://tailwindcss.com/docs/letter-spacing
-			*/
-			tracking: [{ tracking: [
-				"tighter",
-				"tight",
-				"normal",
-				"wide",
-				"wider",
-				"widest",
-				isArbitraryValue
-			] }],
-			/**
-			* Line Clamp
-			* @see https://tailwindcss.com/docs/line-clamp
-			*/
-			"line-clamp": [{ "line-clamp": [
-				"none",
-				isNumber$1,
-				isArbitraryNumber
-			] }],
-			/**
-			* Line Height
-			* @see https://tailwindcss.com/docs/line-height
-			*/
-			leading: [{ leading: [
-				"none",
-				"tight",
-				"snug",
-				"normal",
-				"relaxed",
-				"loose",
-				isLength,
-				isArbitraryValue
-			] }],
-			/**
-			* List Style Image
-			* @see https://tailwindcss.com/docs/list-style-image
-			*/
-			"list-image": [{ "list-image": ["none", isArbitraryValue] }],
-			/**
-			* List Style Type
-			* @see https://tailwindcss.com/docs/list-style-type
-			*/
-			"list-style-type": [{ list: [
-				"none",
-				"disc",
-				"decimal",
-				isArbitraryValue
-			] }],
-			/**
-			* List Style Position
-			* @see https://tailwindcss.com/docs/list-style-position
-			*/
-			"list-style-position": [{ list: ["inside", "outside"] }],
-			/**
-			* Placeholder Color
-			* @deprecated since Tailwind CSS v3.0.0
-			* @see https://tailwindcss.com/docs/placeholder-color
-			*/
-			"placeholder-color": [{ placeholder: [colors] }],
-			/**
-			* Placeholder Opacity
-			* @see https://tailwindcss.com/docs/placeholder-opacity
-			*/
-			"placeholder-opacity": [{ "placeholder-opacity": [opacity] }],
-			/**
-			* Text Alignment
-			* @see https://tailwindcss.com/docs/text-align
-			*/
-			"text-alignment": [{ text: [
-				"left",
-				"center",
-				"right",
-				"justify",
-				"start",
-				"end"
-			] }],
-			/**
-			* Text Color
-			* @see https://tailwindcss.com/docs/text-color
-			*/
-			"text-color": [{ text: [colors] }],
-			/**
-			* Text Opacity
-			* @see https://tailwindcss.com/docs/text-opacity
-			*/
-			"text-opacity": [{ "text-opacity": [opacity] }],
-			/**
-			* Text Decoration
-			* @see https://tailwindcss.com/docs/text-decoration
-			*/
-			"text-decoration": [
-				"underline",
-				"overline",
-				"line-through",
-				"no-underline"
-			],
-			/**
-			* Text Decoration Style
-			* @see https://tailwindcss.com/docs/text-decoration-style
-			*/
-			"text-decoration-style": [{ decoration: [...getLineStyles(), "wavy"] }],
-			/**
-			* Text Decoration Thickness
-			* @see https://tailwindcss.com/docs/text-decoration-thickness
-			*/
-			"text-decoration-thickness": [{ decoration: [
-				"auto",
-				"from-font",
-				isLength,
-				isArbitraryLength
-			] }],
-			/**
-			* Text Underline Offset
-			* @see https://tailwindcss.com/docs/text-underline-offset
-			*/
-			"underline-offset": [{ "underline-offset": [
-				"auto",
-				isLength,
-				isArbitraryValue
-			] }],
-			/**
-			* Text Decoration Color
-			* @see https://tailwindcss.com/docs/text-decoration-color
-			*/
-			"text-decoration-color": [{ decoration: [colors] }],
-			/**
-			* Text Transform
-			* @see https://tailwindcss.com/docs/text-transform
-			*/
-			"text-transform": [
-				"uppercase",
-				"lowercase",
-				"capitalize",
-				"normal-case"
-			],
-			/**
-			* Text Overflow
-			* @see https://tailwindcss.com/docs/text-overflow
-			*/
-			"text-overflow": [
-				"truncate",
-				"text-ellipsis",
-				"text-clip"
-			],
-			/**
-			* Text Wrap
-			* @see https://tailwindcss.com/docs/text-wrap
-			*/
-			"text-wrap": [{ text: [
-				"wrap",
-				"nowrap",
-				"balance",
-				"pretty"
-			] }],
-			/**
-			* Text Indent
-			* @see https://tailwindcss.com/docs/text-indent
-			*/
-			indent: [{ indent: getSpacingWithArbitrary() }],
-			/**
-			* Vertical Alignment
-			* @see https://tailwindcss.com/docs/vertical-align
-			*/
-			"vertical-align": [{ align: [
-				"baseline",
-				"top",
-				"middle",
-				"bottom",
-				"text-top",
-				"text-bottom",
-				"sub",
-				"super",
-				isArbitraryValue
-			] }],
-			/**
-			* Whitespace
-			* @see https://tailwindcss.com/docs/whitespace
-			*/
-			whitespace: [{ whitespace: [
-				"normal",
-				"nowrap",
-				"pre",
-				"pre-line",
-				"pre-wrap",
-				"break-spaces"
-			] }],
-			/**
-			* Word Break
-			* @see https://tailwindcss.com/docs/word-break
-			*/
-			break: [{ break: [
-				"normal",
-				"words",
-				"all",
-				"keep"
-			] }],
-			/**
-			* Hyphens
-			* @see https://tailwindcss.com/docs/hyphens
-			*/
-			hyphens: [{ hyphens: [
-				"none",
-				"manual",
-				"auto"
-			] }],
-			/**
-			* Content
-			* @see https://tailwindcss.com/docs/content
-			*/
-			content: [{ content: ["none", isArbitraryValue] }],
-			/**
-			* Background Attachment
-			* @see https://tailwindcss.com/docs/background-attachment
-			*/
-			"bg-attachment": [{ bg: [
-				"fixed",
-				"local",
-				"scroll"
-			] }],
-			/**
-			* Background Clip
-			* @see https://tailwindcss.com/docs/background-clip
-			*/
-			"bg-clip": [{ "bg-clip": [
-				"border",
-				"padding",
-				"content",
-				"text"
-			] }],
-			/**
-			* Background Opacity
-			* @deprecated since Tailwind CSS v3.0.0
-			* @see https://tailwindcss.com/docs/background-opacity
-			*/
-			"bg-opacity": [{ "bg-opacity": [opacity] }],
-			/**
-			* Background Origin
-			* @see https://tailwindcss.com/docs/background-origin
-			*/
-			"bg-origin": [{ "bg-origin": [
-				"border",
-				"padding",
-				"content"
-			] }],
-			/**
-			* Background Position
-			* @see https://tailwindcss.com/docs/background-position
-			*/
-			"bg-position": [{ bg: [...getPositions(), isArbitraryPosition] }],
-			/**
-			* Background Repeat
-			* @see https://tailwindcss.com/docs/background-repeat
-			*/
-			"bg-repeat": [{ bg: ["no-repeat", { repeat: [
-				"",
-				"x",
-				"y",
-				"round",
-				"space"
-			] }] }],
-			/**
-			* Background Size
-			* @see https://tailwindcss.com/docs/background-size
-			*/
-			"bg-size": [{ bg: [
-				"auto",
-				"cover",
-				"contain",
-				isArbitrarySize
-			] }],
-			/**
-			* Background Image
-			* @see https://tailwindcss.com/docs/background-image
-			*/
-			"bg-image": [{ bg: [
-				"none",
-				{ "gradient-to": [
-					"t",
-					"tr",
-					"r",
-					"br",
-					"b",
-					"bl",
-					"l",
-					"tl"
-				] },
-				isArbitraryImage
-			] }],
-			/**
-			* Background Color
-			* @see https://tailwindcss.com/docs/background-color
-			*/
-			"bg-color": [{ bg: [colors] }],
-			/**
-			* Gradient Color Stops From Position
-			* @see https://tailwindcss.com/docs/gradient-color-stops
-			*/
-			"gradient-from-pos": [{ from: [gradientColorStopPositions] }],
-			/**
-			* Gradient Color Stops Via Position
-			* @see https://tailwindcss.com/docs/gradient-color-stops
-			*/
-			"gradient-via-pos": [{ via: [gradientColorStopPositions] }],
-			/**
-			* Gradient Color Stops To Position
-			* @see https://tailwindcss.com/docs/gradient-color-stops
-			*/
-			"gradient-to-pos": [{ to: [gradientColorStopPositions] }],
-			/**
-			* Gradient Color Stops From
-			* @see https://tailwindcss.com/docs/gradient-color-stops
-			*/
-			"gradient-from": [{ from: [gradientColorStops] }],
-			/**
-			* Gradient Color Stops Via
-			* @see https://tailwindcss.com/docs/gradient-color-stops
-			*/
-			"gradient-via": [{ via: [gradientColorStops] }],
-			/**
-			* Gradient Color Stops To
-			* @see https://tailwindcss.com/docs/gradient-color-stops
-			*/
-			"gradient-to": [{ to: [gradientColorStops] }],
-			/**
-			* Border Radius
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			rounded: [{ rounded: [borderRadius] }],
-			/**
-			* Border Radius Start
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-s": [{ "rounded-s": [borderRadius] }],
-			/**
-			* Border Radius End
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-e": [{ "rounded-e": [borderRadius] }],
-			/**
-			* Border Radius Top
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-t": [{ "rounded-t": [borderRadius] }],
-			/**
-			* Border Radius Right
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-r": [{ "rounded-r": [borderRadius] }],
-			/**
-			* Border Radius Bottom
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-b": [{ "rounded-b": [borderRadius] }],
-			/**
-			* Border Radius Left
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-l": [{ "rounded-l": [borderRadius] }],
-			/**
-			* Border Radius Start Start
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-ss": [{ "rounded-ss": [borderRadius] }],
-			/**
-			* Border Radius Start End
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-se": [{ "rounded-se": [borderRadius] }],
-			/**
-			* Border Radius End End
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-ee": [{ "rounded-ee": [borderRadius] }],
-			/**
-			* Border Radius End Start
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-es": [{ "rounded-es": [borderRadius] }],
-			/**
-			* Border Radius Top Left
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-tl": [{ "rounded-tl": [borderRadius] }],
-			/**
-			* Border Radius Top Right
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-tr": [{ "rounded-tr": [borderRadius] }],
-			/**
-			* Border Radius Bottom Right
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-br": [{ "rounded-br": [borderRadius] }],
-			/**
-			* Border Radius Bottom Left
-			* @see https://tailwindcss.com/docs/border-radius
-			*/
-			"rounded-bl": [{ "rounded-bl": [borderRadius] }],
-			/**
-			* Border Width
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w": [{ border: [borderWidth] }],
-			/**
-			* Border Width X
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-x": [{ "border-x": [borderWidth] }],
-			/**
-			* Border Width Y
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-y": [{ "border-y": [borderWidth] }],
-			/**
-			* Border Width Start
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-s": [{ "border-s": [borderWidth] }],
-			/**
-			* Border Width End
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-e": [{ "border-e": [borderWidth] }],
-			/**
-			* Border Width Top
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-t": [{ "border-t": [borderWidth] }],
-			/**
-			* Border Width Right
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-r": [{ "border-r": [borderWidth] }],
-			/**
-			* Border Width Bottom
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-b": [{ "border-b": [borderWidth] }],
-			/**
-			* Border Width Left
-			* @see https://tailwindcss.com/docs/border-width
-			*/
-			"border-w-l": [{ "border-l": [borderWidth] }],
-			/**
-			* Border Opacity
-			* @see https://tailwindcss.com/docs/border-opacity
-			*/
-			"border-opacity": [{ "border-opacity": [opacity] }],
-			/**
-			* Border Style
-			* @see https://tailwindcss.com/docs/border-style
-			*/
-			"border-style": [{ border: [...getLineStyles(), "hidden"] }],
-			/**
-			* Divide Width X
-			* @see https://tailwindcss.com/docs/divide-width
-			*/
-			"divide-x": [{ "divide-x": [borderWidth] }],
-			/**
-			* Divide Width X Reverse
-			* @see https://tailwindcss.com/docs/divide-width
-			*/
-			"divide-x-reverse": ["divide-x-reverse"],
-			/**
-			* Divide Width Y
-			* @see https://tailwindcss.com/docs/divide-width
-			*/
-			"divide-y": [{ "divide-y": [borderWidth] }],
-			/**
-			* Divide Width Y Reverse
-			* @see https://tailwindcss.com/docs/divide-width
-			*/
-			"divide-y-reverse": ["divide-y-reverse"],
-			/**
-			* Divide Opacity
-			* @see https://tailwindcss.com/docs/divide-opacity
-			*/
-			"divide-opacity": [{ "divide-opacity": [opacity] }],
-			/**
-			* Divide Style
-			* @see https://tailwindcss.com/docs/divide-style
-			*/
-			"divide-style": [{ divide: getLineStyles() }],
-			/**
-			* Border Color
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color": [{ border: [borderColor] }],
-			/**
-			* Border Color X
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-x": [{ "border-x": [borderColor] }],
-			/**
-			* Border Color Y
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-y": [{ "border-y": [borderColor] }],
-			/**
-			* Border Color S
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-s": [{ "border-s": [borderColor] }],
-			/**
-			* Border Color E
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-e": [{ "border-e": [borderColor] }],
-			/**
-			* Border Color Top
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-t": [{ "border-t": [borderColor] }],
-			/**
-			* Border Color Right
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-r": [{ "border-r": [borderColor] }],
-			/**
-			* Border Color Bottom
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-b": [{ "border-b": [borderColor] }],
-			/**
-			* Border Color Left
-			* @see https://tailwindcss.com/docs/border-color
-			*/
-			"border-color-l": [{ "border-l": [borderColor] }],
-			/**
-			* Divide Color
-			* @see https://tailwindcss.com/docs/divide-color
-			*/
-			"divide-color": [{ divide: [borderColor] }],
-			/**
-			* Outline Style
-			* @see https://tailwindcss.com/docs/outline-style
-			*/
-			"outline-style": [{ outline: ["", ...getLineStyles()] }],
-			/**
-			* Outline Offset
-			* @see https://tailwindcss.com/docs/outline-offset
-			*/
-			"outline-offset": [{ "outline-offset": [isLength, isArbitraryValue] }],
-			/**
-			* Outline Width
-			* @see https://tailwindcss.com/docs/outline-width
-			*/
-			"outline-w": [{ outline: [isLength, isArbitraryLength] }],
-			/**
-			* Outline Color
-			* @see https://tailwindcss.com/docs/outline-color
-			*/
-			"outline-color": [{ outline: [colors] }],
-			/**
-			* Ring Width
-			* @see https://tailwindcss.com/docs/ring-width
-			*/
-			"ring-w": [{ ring: getLengthWithEmptyAndArbitrary() }],
-			/**
-			* Ring Width Inset
-			* @see https://tailwindcss.com/docs/ring-width
-			*/
-			"ring-w-inset": ["ring-inset"],
-			/**
-			* Ring Color
-			* @see https://tailwindcss.com/docs/ring-color
-			*/
-			"ring-color": [{ ring: [colors] }],
-			/**
-			* Ring Opacity
-			* @see https://tailwindcss.com/docs/ring-opacity
-			*/
-			"ring-opacity": [{ "ring-opacity": [opacity] }],
-			/**
-			* Ring Offset Width
-			* @see https://tailwindcss.com/docs/ring-offset-width
-			*/
-			"ring-offset-w": [{ "ring-offset": [isLength, isArbitraryLength] }],
-			/**
-			* Ring Offset Color
-			* @see https://tailwindcss.com/docs/ring-offset-color
-			*/
-			"ring-offset-color": [{ "ring-offset": [colors] }],
-			/**
-			* Box Shadow
-			* @see https://tailwindcss.com/docs/box-shadow
-			*/
-			shadow: [{ shadow: [
-				"",
-				"inner",
-				"none",
-				isTshirtSize,
-				isArbitraryShadow
-			] }],
-			/**
-			* Box Shadow Color
-			* @see https://tailwindcss.com/docs/box-shadow-color
-			*/
-			"shadow-color": [{ shadow: [isAny] }],
-			/**
-			* Opacity
-			* @see https://tailwindcss.com/docs/opacity
-			*/
-			opacity: [{ opacity: [opacity] }],
-			/**
-			* Mix Blend Mode
-			* @see https://tailwindcss.com/docs/mix-blend-mode
-			*/
-			"mix-blend": [{ "mix-blend": [
-				...getBlendModes(),
-				"plus-lighter",
-				"plus-darker"
-			] }],
-			/**
-			* Background Blend Mode
-			* @see https://tailwindcss.com/docs/background-blend-mode
-			*/
-			"bg-blend": [{ "bg-blend": getBlendModes() }],
-			/**
-			* Filter
-			* @deprecated since Tailwind CSS v3.0.0
-			* @see https://tailwindcss.com/docs/filter
-			*/
-			filter: [{ filter: ["", "none"] }],
-			/**
-			* Blur
-			* @see https://tailwindcss.com/docs/blur
-			*/
-			blur: [{ blur: [blur] }],
-			/**
-			* Brightness
-			* @see https://tailwindcss.com/docs/brightness
-			*/
-			brightness: [{ brightness: [brightness] }],
-			/**
-			* Contrast
-			* @see https://tailwindcss.com/docs/contrast
-			*/
-			contrast: [{ contrast: [contrast] }],
-			/**
-			* Drop Shadow
-			* @see https://tailwindcss.com/docs/drop-shadow
-			*/
-			"drop-shadow": [{ "drop-shadow": [
-				"",
-				"none",
-				isTshirtSize,
-				isArbitraryValue
-			] }],
-			/**
-			* Grayscale
-			* @see https://tailwindcss.com/docs/grayscale
-			*/
-			grayscale: [{ grayscale: [grayscale] }],
-			/**
-			* Hue Rotate
-			* @see https://tailwindcss.com/docs/hue-rotate
-			*/
-			"hue-rotate": [{ "hue-rotate": [hueRotate] }],
-			/**
-			* Invert
-			* @see https://tailwindcss.com/docs/invert
-			*/
-			invert: [{ invert: [invert] }],
-			/**
-			* Saturate
-			* @see https://tailwindcss.com/docs/saturate
-			*/
-			saturate: [{ saturate: [saturate] }],
-			/**
-			* Sepia
-			* @see https://tailwindcss.com/docs/sepia
-			*/
-			sepia: [{ sepia: [sepia] }],
-			/**
-			* Backdrop Filter
-			* @deprecated since Tailwind CSS v3.0.0
-			* @see https://tailwindcss.com/docs/backdrop-filter
-			*/
-			"backdrop-filter": [{ "backdrop-filter": ["", "none"] }],
-			/**
-			* Backdrop Blur
-			* @see https://tailwindcss.com/docs/backdrop-blur
-			*/
-			"backdrop-blur": [{ "backdrop-blur": [blur] }],
-			/**
-			* Backdrop Brightness
-			* @see https://tailwindcss.com/docs/backdrop-brightness
-			*/
-			"backdrop-brightness": [{ "backdrop-brightness": [brightness] }],
-			/**
-			* Backdrop Contrast
-			* @see https://tailwindcss.com/docs/backdrop-contrast
-			*/
-			"backdrop-contrast": [{ "backdrop-contrast": [contrast] }],
-			/**
-			* Backdrop Grayscale
-			* @see https://tailwindcss.com/docs/backdrop-grayscale
-			*/
-			"backdrop-grayscale": [{ "backdrop-grayscale": [grayscale] }],
-			/**
-			* Backdrop Hue Rotate
-			* @see https://tailwindcss.com/docs/backdrop-hue-rotate
-			*/
-			"backdrop-hue-rotate": [{ "backdrop-hue-rotate": [hueRotate] }],
-			/**
-			* Backdrop Invert
-			* @see https://tailwindcss.com/docs/backdrop-invert
-			*/
-			"backdrop-invert": [{ "backdrop-invert": [invert] }],
-			/**
-			* Backdrop Opacity
-			* @see https://tailwindcss.com/docs/backdrop-opacity
-			*/
-			"backdrop-opacity": [{ "backdrop-opacity": [opacity] }],
-			/**
-			* Backdrop Saturate
-			* @see https://tailwindcss.com/docs/backdrop-saturate
-			*/
-			"backdrop-saturate": [{ "backdrop-saturate": [saturate] }],
-			/**
-			* Backdrop Sepia
-			* @see https://tailwindcss.com/docs/backdrop-sepia
-			*/
-			"backdrop-sepia": [{ "backdrop-sepia": [sepia] }],
-			/**
-			* Border Collapse
-			* @see https://tailwindcss.com/docs/border-collapse
-			*/
-			"border-collapse": [{ border: ["collapse", "separate"] }],
-			/**
-			* Border Spacing
-			* @see https://tailwindcss.com/docs/border-spacing
-			*/
-			"border-spacing": [{ "border-spacing": [borderSpacing] }],
-			/**
-			* Border Spacing X
-			* @see https://tailwindcss.com/docs/border-spacing
-			*/
-			"border-spacing-x": [{ "border-spacing-x": [borderSpacing] }],
-			/**
-			* Border Spacing Y
-			* @see https://tailwindcss.com/docs/border-spacing
-			*/
-			"border-spacing-y": [{ "border-spacing-y": [borderSpacing] }],
-			/**
-			* Table Layout
-			* @see https://tailwindcss.com/docs/table-layout
-			*/
-			"table-layout": [{ table: ["auto", "fixed"] }],
-			/**
-			* Caption Side
-			* @see https://tailwindcss.com/docs/caption-side
-			*/
-			caption: [{ caption: ["top", "bottom"] }],
-			/**
-			* Tranisition Property
-			* @see https://tailwindcss.com/docs/transition-property
-			*/
-			transition: [{ transition: [
-				"none",
-				"all",
-				"",
-				"colors",
-				"opacity",
-				"shadow",
-				"transform",
-				isArbitraryValue
-			] }],
-			/**
-			* Transition Duration
-			* @see https://tailwindcss.com/docs/transition-duration
-			*/
-			duration: [{ duration: getNumberAndArbitrary() }],
-			/**
-			* Transition Timing Function
-			* @see https://tailwindcss.com/docs/transition-timing-function
-			*/
-			ease: [{ ease: [
-				"linear",
-				"in",
-				"out",
-				"in-out",
-				isArbitraryValue
-			] }],
-			/**
-			* Transition Delay
-			* @see https://tailwindcss.com/docs/transition-delay
-			*/
-			delay: [{ delay: getNumberAndArbitrary() }],
-			/**
-			* Animation
-			* @see https://tailwindcss.com/docs/animation
-			*/
-			animate: [{ animate: [
-				"none",
-				"spin",
-				"ping",
-				"pulse",
-				"bounce",
-				isArbitraryValue
-			] }],
-			/**
-			* Transform
-			* @see https://tailwindcss.com/docs/transform
-			*/
-			transform: [{ transform: [
-				"",
-				"gpu",
-				"none"
-			] }],
-			/**
-			* Scale
-			* @see https://tailwindcss.com/docs/scale
-			*/
-			scale: [{ scale: [scale] }],
-			/**
-			* Scale X
-			* @see https://tailwindcss.com/docs/scale
-			*/
-			"scale-x": [{ "scale-x": [scale] }],
-			/**
-			* Scale Y
-			* @see https://tailwindcss.com/docs/scale
-			*/
-			"scale-y": [{ "scale-y": [scale] }],
-			/**
-			* Rotate
-			* @see https://tailwindcss.com/docs/rotate
-			*/
-			rotate: [{ rotate: [isInteger, isArbitraryValue] }],
-			/**
-			* Translate X
-			* @see https://tailwindcss.com/docs/translate
-			*/
-			"translate-x": [{ "translate-x": [translate] }],
-			/**
-			* Translate Y
-			* @see https://tailwindcss.com/docs/translate
-			*/
-			"translate-y": [{ "translate-y": [translate] }],
-			/**
-			* Skew X
-			* @see https://tailwindcss.com/docs/skew
-			*/
-			"skew-x": [{ "skew-x": [skew] }],
-			/**
-			* Skew Y
-			* @see https://tailwindcss.com/docs/skew
-			*/
-			"skew-y": [{ "skew-y": [skew] }],
-			/**
-			* Transform Origin
-			* @see https://tailwindcss.com/docs/transform-origin
-			*/
-			"transform-origin": [{ origin: [
-				"center",
-				"top",
-				"top-right",
-				"right",
-				"bottom-right",
-				"bottom",
-				"bottom-left",
-				"left",
-				"top-left",
-				isArbitraryValue
-			] }],
-			/**
-			* Accent Color
-			* @see https://tailwindcss.com/docs/accent-color
-			*/
-			accent: [{ accent: ["auto", colors] }],
-			/**
-			* Appearance
-			* @see https://tailwindcss.com/docs/appearance
-			*/
-			appearance: [{ appearance: ["none", "auto"] }],
-			/**
-			* Cursor
-			* @see https://tailwindcss.com/docs/cursor
-			*/
-			cursor: [{ cursor: [
-				"auto",
-				"default",
-				"pointer",
-				"wait",
-				"text",
-				"move",
-				"help",
-				"not-allowed",
-				"none",
-				"context-menu",
-				"progress",
-				"cell",
-				"crosshair",
-				"vertical-text",
-				"alias",
-				"copy",
-				"no-drop",
-				"grab",
-				"grabbing",
-				"all-scroll",
-				"col-resize",
-				"row-resize",
-				"n-resize",
-				"e-resize",
-				"s-resize",
-				"w-resize",
-				"ne-resize",
-				"nw-resize",
-				"se-resize",
-				"sw-resize",
-				"ew-resize",
-				"ns-resize",
-				"nesw-resize",
-				"nwse-resize",
-				"zoom-in",
-				"zoom-out",
-				isArbitraryValue
-			] }],
-			/**
-			* Caret Color
-			* @see https://tailwindcss.com/docs/just-in-time-mode#caret-color-utilities
-			*/
-			"caret-color": [{ caret: [colors] }],
-			/**
-			* Pointer Events
-			* @see https://tailwindcss.com/docs/pointer-events
-			*/
-			"pointer-events": [{ "pointer-events": ["none", "auto"] }],
-			/**
-			* Resize
-			* @see https://tailwindcss.com/docs/resize
-			*/
-			resize: [{ resize: [
-				"none",
-				"y",
-				"x",
-				""
-			] }],
-			/**
-			* Scroll Behavior
-			* @see https://tailwindcss.com/docs/scroll-behavior
-			*/
-			"scroll-behavior": [{ scroll: ["auto", "smooth"] }],
-			/**
-			* Scroll Margin
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-m": [{ "scroll-m": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin X
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-mx": [{ "scroll-mx": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin Y
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-my": [{ "scroll-my": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin Start
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-ms": [{ "scroll-ms": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin End
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-me": [{ "scroll-me": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin Top
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-mt": [{ "scroll-mt": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin Right
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-mr": [{ "scroll-mr": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin Bottom
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-mb": [{ "scroll-mb": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Margin Left
-			* @see https://tailwindcss.com/docs/scroll-margin
-			*/
-			"scroll-ml": [{ "scroll-ml": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-p": [{ "scroll-p": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding X
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-px": [{ "scroll-px": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding Y
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-py": [{ "scroll-py": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding Start
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-ps": [{ "scroll-ps": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding End
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-pe": [{ "scroll-pe": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding Top
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-pt": [{ "scroll-pt": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding Right
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-pr": [{ "scroll-pr": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding Bottom
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-pb": [{ "scroll-pb": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Padding Left
-			* @see https://tailwindcss.com/docs/scroll-padding
-			*/
-			"scroll-pl": [{ "scroll-pl": getSpacingWithArbitrary() }],
-			/**
-			* Scroll Snap Align
-			* @see https://tailwindcss.com/docs/scroll-snap-align
-			*/
-			"snap-align": [{ snap: [
-				"start",
-				"end",
-				"center",
-				"align-none"
-			] }],
-			/**
-			* Scroll Snap Stop
-			* @see https://tailwindcss.com/docs/scroll-snap-stop
-			*/
-			"snap-stop": [{ snap: ["normal", "always"] }],
-			/**
-			* Scroll Snap Type
-			* @see https://tailwindcss.com/docs/scroll-snap-type
-			*/
-			"snap-type": [{ snap: [
-				"none",
-				"x",
-				"y",
-				"both"
-			] }],
-			/**
-			* Scroll Snap Type Strictness
-			* @see https://tailwindcss.com/docs/scroll-snap-type
-			*/
-			"snap-strictness": [{ snap: ["mandatory", "proximity"] }],
-			/**
-			* Touch Action
-			* @see https://tailwindcss.com/docs/touch-action
-			*/
-			touch: [{ touch: [
-				"auto",
-				"none",
-				"manipulation"
-			] }],
-			/**
-			* Touch Action X
-			* @see https://tailwindcss.com/docs/touch-action
-			*/
-			"touch-x": [{ "touch-pan": [
-				"x",
-				"left",
-				"right"
-			] }],
-			/**
-			* Touch Action Y
-			* @see https://tailwindcss.com/docs/touch-action
-			*/
-			"touch-y": [{ "touch-pan": [
-				"y",
-				"up",
-				"down"
-			] }],
-			/**
-			* Touch Action Pinch Zoom
-			* @see https://tailwindcss.com/docs/touch-action
-			*/
-			"touch-pz": ["touch-pinch-zoom"],
-			/**
-			* User Select
-			* @see https://tailwindcss.com/docs/user-select
-			*/
-			select: [{ select: [
-				"none",
-				"text",
-				"all",
-				"auto"
-			] }],
-			/**
-			* Will Change
-			* @see https://tailwindcss.com/docs/will-change
-			*/
-			"will-change": [{ "will-change": [
-				"auto",
-				"scroll",
-				"contents",
-				"transform",
-				isArbitraryValue
-			] }],
-			/**
-			* Fill
-			* @see https://tailwindcss.com/docs/fill
-			*/
-			fill: [{ fill: [colors, "none"] }],
-			/**
-			* Stroke Width
-			* @see https://tailwindcss.com/docs/stroke-width
-			*/
-			"stroke-w": [{ stroke: [
-				isLength,
-				isArbitraryLength,
-				isArbitraryNumber
-			] }],
-			/**
-			* Stroke
-			* @see https://tailwindcss.com/docs/stroke
-			*/
-			stroke: [{ stroke: [colors, "none"] }],
-			/**
-			* Screen Readers
-			* @see https://tailwindcss.com/docs/screen-readers
-			*/
-			sr: ["sr-only", "not-sr-only"],
-			/**
-			* Forced Color Adjust
-			* @see https://tailwindcss.com/docs/forced-color-adjust
-			*/
-			"forced-color-adjust": [{ "forced-color-adjust": ["auto", "none"] }]
-		},
-		conflictingClassGroups: {
-			overflow: ["overflow-x", "overflow-y"],
-			overscroll: ["overscroll-x", "overscroll-y"],
-			inset: [
-				"inset-x",
-				"inset-y",
-				"start",
-				"end",
-				"top",
-				"right",
-				"bottom",
-				"left"
-			],
-			"inset-x": ["right", "left"],
-			"inset-y": ["top", "bottom"],
-			flex: [
-				"basis",
-				"grow",
-				"shrink"
-			],
-			gap: ["gap-x", "gap-y"],
-			p: [
-				"px",
-				"py",
-				"ps",
-				"pe",
-				"pt",
-				"pr",
-				"pb",
-				"pl"
-			],
-			px: ["pr", "pl"],
-			py: ["pt", "pb"],
-			m: [
-				"mx",
-				"my",
-				"ms",
-				"me",
-				"mt",
-				"mr",
-				"mb",
-				"ml"
-			],
-			mx: ["mr", "ml"],
-			my: ["mt", "mb"],
-			size: ["w", "h"],
-			"font-size": ["leading"],
-			"fvn-normal": [
-				"fvn-ordinal",
-				"fvn-slashed-zero",
-				"fvn-figure",
-				"fvn-spacing",
-				"fvn-fraction"
-			],
-			"fvn-ordinal": ["fvn-normal"],
-			"fvn-slashed-zero": ["fvn-normal"],
-			"fvn-figure": ["fvn-normal"],
-			"fvn-spacing": ["fvn-normal"],
-			"fvn-fraction": ["fvn-normal"],
-			"line-clamp": ["display", "overflow"],
-			rounded: [
-				"rounded-s",
-				"rounded-e",
-				"rounded-t",
-				"rounded-r",
-				"rounded-b",
-				"rounded-l",
-				"rounded-ss",
-				"rounded-se",
-				"rounded-ee",
-				"rounded-es",
-				"rounded-tl",
-				"rounded-tr",
-				"rounded-br",
-				"rounded-bl"
-			],
-			"rounded-s": ["rounded-ss", "rounded-es"],
-			"rounded-e": ["rounded-se", "rounded-ee"],
-			"rounded-t": ["rounded-tl", "rounded-tr"],
-			"rounded-r": ["rounded-tr", "rounded-br"],
-			"rounded-b": ["rounded-br", "rounded-bl"],
-			"rounded-l": ["rounded-tl", "rounded-bl"],
-			"border-spacing": ["border-spacing-x", "border-spacing-y"],
-			"border-w": [
-				"border-w-s",
-				"border-w-e",
-				"border-w-t",
-				"border-w-r",
-				"border-w-b",
-				"border-w-l"
-			],
-			"border-w-x": ["border-w-r", "border-w-l"],
-			"border-w-y": ["border-w-t", "border-w-b"],
-			"border-color": [
-				"border-color-s",
-				"border-color-e",
-				"border-color-t",
-				"border-color-r",
-				"border-color-b",
-				"border-color-l"
-			],
-			"border-color-x": ["border-color-r", "border-color-l"],
-			"border-color-y": ["border-color-t", "border-color-b"],
-			"scroll-m": [
-				"scroll-mx",
-				"scroll-my",
-				"scroll-ms",
-				"scroll-me",
-				"scroll-mt",
-				"scroll-mr",
-				"scroll-mb",
-				"scroll-ml"
-			],
-			"scroll-mx": ["scroll-mr", "scroll-ml"],
-			"scroll-my": ["scroll-mt", "scroll-mb"],
-			"scroll-p": [
-				"scroll-px",
-				"scroll-py",
-				"scroll-ps",
-				"scroll-pe",
-				"scroll-pt",
-				"scroll-pr",
-				"scroll-pb",
-				"scroll-pl"
-			],
-			"scroll-px": ["scroll-pr", "scroll-pl"],
-			"scroll-py": ["scroll-pt", "scroll-pb"],
-			touch: [
-				"touch-x",
-				"touch-y",
-				"touch-pz"
-			],
-			"touch-x": ["touch"],
-			"touch-y": ["touch"],
-			"touch-pz": ["touch"]
-		},
-		conflictingClassGroupModifiers: { "font-size": ["leading"] }
-	};
-};
-var twMerge = /*#__PURE__*/ createTailwindMerge(getDefaultConfig);
-//#endregion
-//#region src/lib/utils.ts
-function cn(...inputs) {
-	return twMerge(clsx(inputs));
-}
-//#endregion
 //#region src/components/ui/dialog.tsx
 function Dialog({ ...props }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Root$4, {
@@ -58461,331 +62977,6 @@ function ActionDialog({ open, onOpenChange, eyebrow, title, description, childre
 }
 var dialogPrimaryButton = "label-cine flex h-11 w-full items-center justify-center gap-2.5 rounded-sm bg-primary px-6 text-[10px] text-primary-foreground outline-none transition-smooth hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
 var dialogSecondaryButton = "label-cine flex h-11 w-full items-center justify-center gap-2.5 rounded-sm border border-foreground/25 px-6 text-[10px] text-foreground/85 outline-none transition-smooth hover:border-foreground/60 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.98] disabled:opacity-50";
-//#endregion
-//#region src/components/shared/SignInPrompt.tsx
-/** Inline sign-in call to action used inside gated dialogs and pages. */
-function SignInPrompt({ message = "Sign in with Internet Identity to take part.", ocid = "signin_prompt" }) {
-	const { login, isInitializing, isLoggingIn, isLoginError, loginError } = useInternetIdentity();
-	const failed = isLoginError && !isLoggingIn;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "flex flex-col items-center gap-5 py-4 text-center",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "text-sm leading-relaxed text-muted-foreground",
-				children: message
-			}),
-			failed && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				role: "alert",
-				"data-ocid": `${ocid}.error_state`,
-				className: "max-w-sm rounded-sm border border-destructive/40 px-4 py-3",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "font-body text-sm leading-snug text-foreground",
-					children: "Sign-in didn't complete. Please try again."
-				}), loginError?.message && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "mt-1 break-words font-body text-xs leading-snug text-muted-foreground",
-					children: loginError.message
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				onClick: () => login(),
-				"aria-busy": isLoggingIn,
-				disabled: isInitializing || isLoggingIn,
-				"data-ocid": `${ocid}.primary_button`,
-				className: "label-cine flex h-11 items-center gap-2.5 rounded-sm bg-primary px-6 text-[10px] text-primary-foreground outline-none transition-smooth hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.98] disabled:opacity-50",
-				children: [isLoggingIn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
-					className: "h-3.5 w-3.5 animate-spin",
-					strokeWidth: 1.5
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, {
-					className: "h-3.5 w-3.5",
-					strokeWidth: 1.5
-				}), isLoggingIn ? "Signing in…" : failed ? "Try again" : "Sign in"]
-			})
-		]
-	});
-}
-//#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-context@1.1.3_@types+react@19.1.17_react@19.1.5/node_modules/@radix-ui/react-context/dist/index.mjs
-function createContextScope(scopeName, createContextScopeDeps = []) {
-	let defaultContexts = [];
-	function createContext3(rootComponentName, defaultContext) {
-		const BaseContext = import_react.createContext(defaultContext);
-		BaseContext.displayName = rootComponentName + "Context";
-		const index = defaultContexts.length;
-		defaultContexts = [...defaultContexts, defaultContext];
-		const Provider = (props) => {
-			const { scope, children, ...context } = props;
-			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const value = import_react.useMemo(() => context, Object.values(context));
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Context.Provider, {
-				value,
-				children
-			});
-		};
-		Provider.displayName = rootComponentName + "Provider";
-		function useContext2(consumerName, scope) {
-			const Context = scope?.[scopeName]?.[index] || BaseContext;
-			const context = import_react.useContext(Context);
-			if (context) return context;
-			if (defaultContext !== void 0) return defaultContext;
-			throw new Error(`\`${consumerName}\` must be used within \`${rootComponentName}\``);
-		}
-		return [Provider, useContext2];
-	}
-	const createScope = () => {
-		const scopeContexts = defaultContexts.map((defaultContext) => {
-			return import_react.createContext(defaultContext);
-		});
-		return function useScope(scope) {
-			const contexts = scope?.[scopeName] || scopeContexts;
-			return import_react.useMemo(() => ({ [`__scope${scopeName}`]: {
-				...scope,
-				[scopeName]: contexts
-			} }), [scope, contexts]);
-		};
-	};
-	createScope.scopeName = scopeName;
-	return [createContext3, composeContextScopes(createScope, ...createContextScopeDeps)];
-}
-function composeContextScopes(...scopes) {
-	const baseScope = scopes[0];
-	if (scopes.length === 1) return baseScope;
-	const createScope = () => {
-		const scopeHooks = scopes.map((createScope2) => ({
-			useScope: createScope2(),
-			scopeName: createScope2.scopeName
-		}));
-		return function useComposedScopes(overrideScopes) {
-			const nextScopes = scopeHooks.reduce((nextScopes2, { useScope, scopeName }) => {
-				const currentScope = useScope(overrideScopes)[`__scope${scopeName}`];
-				return {
-					...nextScopes2,
-					...currentScope
-				};
-			}, {});
-			return import_react.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
-		};
-	};
-	createScope.scopeName = baseScope.scopeName;
-	return createScope;
-}
-//#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-slot@1.2.4_@types+react@19.1.17_react@19.1.5/node_modules/@radix-ui/react-slot/dist/index.mjs
-var REACT_LAZY_TYPE = Symbol.for("react.lazy");
-var use = import_react[" use ".trim().toString()];
-function isPromiseLike(value) {
-	return typeof value === "object" && value !== null && "then" in value;
-}
-function isLazyComponent(element) {
-	return element != null && typeof element === "object" && "$$typeof" in element && element.$$typeof === REACT_LAZY_TYPE && "_payload" in element && isPromiseLike(element._payload);
-}
-// @__NO_SIDE_EFFECTS__
-function createSlot(ownerName) {
-	const SlotClone = /* @__PURE__ */ createSlotClone(ownerName);
-	const Slot2 = import_react.forwardRef((props, forwardedRef) => {
-		let { children, ...slotProps } = props;
-		if (isLazyComponent(children) && typeof use === "function") children = use(children._payload);
-		const childrenArray = import_react.Children.toArray(children);
-		const slottable = childrenArray.find(isSlottable);
-		if (slottable) {
-			const newElement = slottable.props.children;
-			const newChildren = childrenArray.map((child) => {
-				if (child === slottable) {
-					if (import_react.Children.count(newElement) > 1) return import_react.Children.only(null);
-					return import_react.isValidElement(newElement) ? newElement.props.children : null;
-				} else return child;
-			});
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlotClone, {
-				...slotProps,
-				ref: forwardedRef,
-				children: import_react.isValidElement(newElement) ? import_react.cloneElement(newElement, void 0, newChildren) : null
-			});
-		}
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlotClone, {
-			...slotProps,
-			ref: forwardedRef,
-			children
-		});
-	});
-	Slot2.displayName = `${ownerName}.Slot`;
-	return Slot2;
-}
-// @__NO_SIDE_EFFECTS__
-function createSlotClone(ownerName) {
-	const SlotClone = import_react.forwardRef((props, forwardedRef) => {
-		let { children, ...slotProps } = props;
-		if (isLazyComponent(children) && typeof use === "function") children = use(children._payload);
-		if (import_react.isValidElement(children)) {
-			const childrenRef = getElementRef(children);
-			const props2 = mergeProps(slotProps, children.props);
-			if (children.type !== import_react.Fragment) props2.ref = forwardedRef ? composeRefs(forwardedRef, childrenRef) : childrenRef;
-			return import_react.cloneElement(children, props2);
-		}
-		return import_react.Children.count(children) > 1 ? import_react.Children.only(null) : null;
-	});
-	SlotClone.displayName = `${ownerName}.SlotClone`;
-	return SlotClone;
-}
-var SLOTTABLE_IDENTIFIER = Symbol("radix.slottable");
-function isSlottable(child) {
-	return import_react.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER;
-}
-function mergeProps(slotProps, childProps) {
-	const overrideProps = { ...childProps };
-	for (const propName in childProps) {
-		const slotPropValue = slotProps[propName];
-		const childPropValue = childProps[propName];
-		if (/^on[A-Z]/.test(propName)) {
-			if (slotPropValue && childPropValue) overrideProps[propName] = (...args) => {
-				const result = childPropValue(...args);
-				slotPropValue(...args);
-				return result;
-			};
-			else if (slotPropValue) overrideProps[propName] = slotPropValue;
-		} else if (propName === "style") overrideProps[propName] = {
-			...slotPropValue,
-			...childPropValue
-		};
-		else if (propName === "className") overrideProps[propName] = [slotPropValue, childPropValue].filter(Boolean).join(" ");
-	}
-	return {
-		...slotProps,
-		...overrideProps
-	};
-}
-function getElementRef(element) {
-	let getter = Object.getOwnPropertyDescriptor(element.props, "ref")?.get;
-	let mayWarn = getter && "isReactWarning" in getter && getter.isReactWarning;
-	if (mayWarn) return element.ref;
-	getter = Object.getOwnPropertyDescriptor(element, "ref")?.get;
-	mayWarn = getter && "isReactWarning" in getter && getter.isReactWarning;
-	if (mayWarn) return element.props.ref;
-	return element.props.ref || element.ref;
-}
-//#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-primitive@2.1.4_@types+react-dom@19.1.11_@types+react@19.1.17__@types+r_de8c80ca3f5e88f6f5c9b47d921af618/node_modules/@radix-ui/react-primitive/dist/index.mjs
-var Primitive = [
-	"a",
-	"button",
-	"div",
-	"form",
-	"h2",
-	"h3",
-	"img",
-	"input",
-	"label",
-	"li",
-	"nav",
-	"ol",
-	"p",
-	"select",
-	"span",
-	"svg",
-	"ul"
-].reduce((primitive, node) => {
-	const Slot = /* @__PURE__ */ createSlot(`Primitive.${node}`);
-	const Node = import_react.forwardRef((props, forwardedRef) => {
-		const { asChild, ...primitiveProps } = props;
-		const Comp = asChild ? Slot : node;
-		if (typeof window !== "undefined") window[Symbol.for("radix-ui")] = true;
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Comp, {
-			...primitiveProps,
-			ref: forwardedRef
-		});
-	});
-	Node.displayName = `Primitive.${node}`;
-	return {
-		...primitive,
-		[node]: Node
-	};
-}, {});
-//#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-progress@1.1.8_@types+react-dom@19.1.11_@types+react@19.1.17__@types+re_83c1f4913f7483e9396af9c2f3833cc9/node_modules/@radix-ui/react-progress/dist/index.mjs
-var PROGRESS_NAME = "Progress";
-var DEFAULT_MAX = 100;
-var [createProgressContext, createProgressScope] = createContextScope(PROGRESS_NAME);
-var [ProgressProvider, useProgressContext] = createProgressContext(PROGRESS_NAME);
-var Progress$1 = import_react.forwardRef((props, forwardedRef) => {
-	const { __scopeProgress, value: valueProp = null, max: maxProp, getValueLabel = defaultGetValueLabel, ...progressProps } = props;
-	if ((maxProp || maxProp === 0) && !isValidMaxNumber(maxProp)) console.error(getInvalidMaxError(`${maxProp}`, "Progress"));
-	const max = isValidMaxNumber(maxProp) ? maxProp : DEFAULT_MAX;
-	if (valueProp !== null && !isValidValueNumber(valueProp, max)) console.error(getInvalidValueError(`${valueProp}`, "Progress"));
-	const value = isValidValueNumber(valueProp, max) ? valueProp : null;
-	const valueLabel = isNumber(value) ? getValueLabel(value, max) : void 0;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressProvider, {
-		scope: __scopeProgress,
-		value,
-		max,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Primitive.div, {
-			"aria-valuemax": max,
-			"aria-valuemin": 0,
-			"aria-valuenow": isNumber(value) ? value : void 0,
-			"aria-valuetext": valueLabel,
-			role: "progressbar",
-			"data-state": getProgressState(value, max),
-			"data-value": value ?? void 0,
-			"data-max": max,
-			...progressProps,
-			ref: forwardedRef
-		})
-	});
-});
-Progress$1.displayName = PROGRESS_NAME;
-var INDICATOR_NAME$2 = "ProgressIndicator";
-var ProgressIndicator = import_react.forwardRef((props, forwardedRef) => {
-	const { __scopeProgress, ...indicatorProps } = props;
-	const context = useProgressContext(INDICATOR_NAME$2, __scopeProgress);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Primitive.div, {
-		"data-state": getProgressState(context.value, context.max),
-		"data-value": context.value ?? void 0,
-		"data-max": context.max,
-		...indicatorProps,
-		ref: forwardedRef
-	});
-});
-ProgressIndicator.displayName = INDICATOR_NAME$2;
-function defaultGetValueLabel(value, max) {
-	return `${Math.round(value / max * 100)}%`;
-}
-function getProgressState(value, maxValue) {
-	return value == null ? "indeterminate" : value === maxValue ? "complete" : "loading";
-}
-function isNumber(value) {
-	return typeof value === "number";
-}
-function isValidMaxNumber(max) {
-	return isNumber(max) && !isNaN(max) && max > 0;
-}
-function isValidValueNumber(value, max) {
-	return isNumber(value) && !isNaN(value) && value <= max && value >= 0;
-}
-function getInvalidMaxError(propValue, componentName) {
-	return `Invalid prop \`max\` of value \`${propValue}\` supplied to \`${componentName}\`. Only numbers greater than 0 are valid max values. Defaulting to \`${DEFAULT_MAX}\`.`;
-}
-function getInvalidValueError(propValue, componentName) {
-	return `Invalid prop \`value\` of value \`${propValue}\` supplied to \`${componentName}\`. The \`value\` prop must be:
-  - a positive number
-  - less than the value passed to \`max\` (or ${DEFAULT_MAX} if no \`max\` prop is set)
-  - \`null\` or \`undefined\` if the progress is indeterminate.
-
-Defaulting to \`null\`.`;
-}
-var Root$3 = Progress$1;
-var Indicator = ProgressIndicator;
-//#endregion
-//#region src/components/ui/progress.tsx
-function Progress({ className, value, ...props }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Root$3, {
-		"data-slot": "progress",
-		className: cn("bg-primary/20 relative h-2 w-full overflow-hidden rounded-full", className),
-		...props,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Indicator, {
-			"data-slot": "progress-indicator",
-			className: "bg-primary h-full w-full flex-1 transition-all",
-			style: { transform: `translateX(-${100 - (value || 0)}%)` }
-		})
-	});
-}
 //#endregion
 //#region src/hooks/useQueries.ts
 function profileErrorMessage(err) {
@@ -59128,6 +63319,3096 @@ function useUpdateMilestone() {
 	});
 }
 //#endregion
+//#region src/components/admin/DeleteEntryDialog.tsx
+/** Confirmation dialog for removing a timeline entry. Never runs automatically. */
+function DeleteEntryDialog({ entry, open, onOpenChange }) {
+	const deletePledge = useDeletePledge();
+	const deletePost = useDeletePost();
+	const hideMilestone = useHideMilestone();
+	const [error, setError] = (0, import_react.useState)(null);
+	const busy = deletePledge.isPending || deletePost.isPending || hideMilestone.isPending;
+	const handleOpenChange = (next) => {
+		if (busy) return;
+		if (!next) setError(null);
+		onOpenChange(next);
+	};
+	const handleDelete = async () => {
+		setError(null);
+		try {
+			if (entry.kind === "pledge") await deletePledge.mutateAsync(entry.pledge.id);
+			else if (entry.kind === "post") await deletePost.mutateAsync(entry.post.id);
+			else await hideMilestone.mutateAsync(entry.challenge.id);
+			ue.success("Deleted", { description: `“${entry.title}” was removed.` });
+			onOpenChange(false);
+		} catch (err) {
+			setError(friendlyError(err));
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(ActionDialog, {
+		open,
+		onOpenChange: handleOpenChange,
+		ocid: "entry.delete",
+		eyebrow: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Admin" }),
+		title: "Delete this?",
+		description: `Delete "${entry.title}"? This cannot be undone.`,
+		children: [error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			role: "alert",
+			"data-ocid": "entry.delete.error_state",
+			className: "mb-4 text-sm text-destructive",
+			children: error
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex flex-col gap-3 sm:flex-row-reverse",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				disabled: busy,
+				onClick: () => void handleDelete(),
+				"data-ocid": "entry.delete.confirm.button",
+				className: dialogPrimaryButton,
+				children: [busy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin" }), busy ? "Deleting…" : "Delete"]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				disabled: busy,
+				onClick: () => handleOpenChange(false),
+				"data-ocid": "entry.delete.cancel.button",
+				className: dialogSecondaryButton,
+				children: "Cancel"
+			})]
+		})]
+	});
+}
+//#endregion
+//#region src/hooks/useChallengeFlows.ts
+var NOT_READY$2 = "Backend is not ready yet";
+var challengeFlowKeys = {
+	openProposals: ["open-proposals"],
+	myPendingLoads: (principal) => ["my-pending-loads", principal],
+	myPendingLoadsAll: ["my-pending-loads"]
+};
+/** Map an uploaded file to a media kind (image/video/gif), not a MIME type. */
+function pledgeMediaKind(file) {
+	if (file.type === "image/gif") return PostMediaKind.gif;
+	if (file.type.startsWith("video/")) return PostMediaKind.video;
+	return PostMediaKind.image;
+}
+/** Returns a readable error for an unusable file, or null when it is fine. */
+function validateMediaFile(file) {
+	if (!/^(image|video)\//.test(file.type)) return "Upload an image, GIF or video file.";
+	if (file.size > 104857600) return "That file is over 100 MB.";
+	return null;
+}
+/** Convert an uploaded File into the PledgeMedia argument. */
+async function fileToPledgeMedia(file, onProgress) {
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	let media = ExternalBlob$1.fromBytes(bytes, file.type, file.name);
+	if (onProgress) {
+		onProgress(0);
+		media = media.withUploadProgress(onProgress);
+	}
+	return {
+		media,
+		mediaKind: pledgeMediaKind(file)
+	};
+}
+function bountyErrorMessage$1(err) {
+	switch (err.__kind__) {
+		case "anonymous": return "Sign in to continue.";
+		case "profileRequired": return "Set up your profile before taking part.";
+		case "unauthorized": return "You can't accept your own proposal.";
+		case "invalidState": return /already.*accepted/i.test(err.invalidState) ? "Someone already accepted this proposal." : err.invalidState || "This proposal can't be accepted right now.";
+		case "notFound": return "That proposal could not be found.";
+		case "moderated": return "That proposal is no longer available.";
+		case "invalidInput": return err.invalidInput || "Some details are missing or invalid.";
+		case "invalidAmount": return "Enter an amount greater than zero.";
+		case "notEligible": return err.notEligible || "You aren't eligible to do that yet.";
+		case "alreadyVoted": return "You already voted on this.";
+		case "alreadyClaimed": return "This was already claimed.";
+	}
+}
+function useCreatePledgeWithTeaser() {
+	const { actor } = useActor(createActor);
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async ({ input, teaser }) => {
+			if (!actor) throw new Error(NOT_READY$2);
+			const res = await actor.createPledgeWithTeaser(input, teaser);
+			if (res.__kind__ === "err") throw new Error(pledgeErrorMessage(res.err));
+			return res.ok;
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.pledges });
+			queryClient.invalidateQueries({ queryKey: queryKeys.pledgeMedia });
+			queryClient.invalidateQueries({ queryKey: ["profileActivity"] });
+			queryClient.invalidateQueries({ queryKey: queryKeys.demoMarketCap });
+		}
+	});
+}
+function useSetPledgeTeaser() {
+	const { actor } = useActor(createActor);
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async ({ pledgeId, teaser }) => {
+			if (!actor) throw new Error(NOT_READY$2);
+			const res = await actor.setPledgeTeaser(pledgeId, teaser);
+			if (res.__kind__ === "err") {
+				const err = res.err;
+				throw new Error(err.__kind__ === "unauthorized" ? "Only the creator can change this teaser." : err.__kind__ === "notFound" ? "That challenge could not be found." : err.invalid || "Some details are missing or invalid.");
+			}
+		},
+		onSuccess: (_data, vars) => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.pledgeMedia });
+			queryClient.invalidateQueries({ queryKey: queryKeys.pledge(vars.pledgeId) });
+		}
+	});
+}
+function useOpenProposals() {
+	const { actor, isFetching } = useActor(createActor);
+	return useQuery({
+		queryKey: challengeFlowKeys.openProposals,
+		queryFn: async () => {
+			if (!actor) return [];
+			return actor.listOpenProposals();
+		},
+		enabled: !!actor && !isFetching,
+		refetchInterval: 1e4,
+		staleTime: 5e3
+	});
+}
+function useCreateProposal() {
+	const { actor } = useActor(createActor);
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input) => {
+			if (!actor) throw new Error(NOT_READY$2);
+			const res = await actor.createProposal(input);
+			if (res.__kind__ === "err") throw new Error(bountyErrorMessage$1(res.err));
+			return res.ok;
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.openProposals });
+		}
+	});
+}
+/** Resolves with the id of the new pledge created for the accepting user. */
+function useAcceptProposal() {
+	const { actor } = useActor(createActor);
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (bountyId) => {
+			if (!actor) throw new Error(NOT_READY$2);
+			const res = await actor.acceptProposal(bountyId);
+			if (res.__kind__ === "err") throw new Error(bountyErrorMessage$1(res.err));
+			return res.ok;
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.openProposals });
+			queryClient.invalidateQueries({ queryKey: queryKeys.pledges });
+			queryClient.invalidateQueries({ queryKey: queryKeys.pledgeMedia });
+			queryClient.invalidateQueries({ queryKey: ["profileActivity"] });
+		},
+		onError: () => {
+			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.openProposals });
+		}
+	});
+}
+function useMyPendingLoads() {
+	const { actor, isFetching } = useActor(createActor);
+	const { identity, isAuthenticated } = useInternetIdentity();
+	const principal = isAuthenticated ? identity?.getPrincipal().toText() ?? null : null;
+	return useQuery({
+		queryKey: challengeFlowKeys.myPendingLoads(principal),
+		queryFn: async () => {
+			if (!actor) return [];
+			return actor.listMyPendingLoads();
+		},
+		enabled: !!actor && !isFetching && !!principal
+	});
+}
+function useCreateLoadMeUp() {
+	const { actor } = useActor(createActor);
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: async (input) => {
+			if (!actor) throw new Error(NOT_READY$2);
+			const res = await actor.createLoadMeUp(input);
+			if (res.__kind__ === "err") throw new Error(bountyErrorMessage$1(res.err));
+			return res.ok;
+		},
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.myPendingLoadsAll });
+		}
+	});
+}
+//#endregion
+//#region src/lib/format.ts
+/** Shared formatters for JBBJ amounts, market caps and nanosecond timestamps. */
+var NS_PER_MS = 1000000n;
+/** Convert a backend nanosecond timestamp into a JS Date (null when invalid). */
+function timestampToDate(timestamp) {
+	const date = new Date(Number(timestamp / NS_PER_MS));
+	return Number.isNaN(date.getTime()) ? null : date;
+}
+/** Convert a JS Date into a backend nanosecond timestamp. */
+function dateToTimestamp(date) {
+	return BigInt(date.getTime()) * NS_PER_MS;
+}
+var intFormatter = new Intl.NumberFormat("en-US");
+/** 184000n -> "184,000" (or "184,000 JBBJ" with unit). */
+function formatJbbj(amount, withUnit = false) {
+	const value = intFormatter.format(amount);
+	return withUnit ? `${value} JBBJ` : value;
+}
+var compactUsd = new Intl.NumberFormat("en-US", {
+	style: "currency",
+	currency: "USD",
+	notation: "compact",
+	maximumFractionDigits: 1
+});
+/** 2400000n -> "$2.4M". */
+function formatMarketCap(value) {
+	return compactUsd.format(Number(value));
+}
+/** Market-cap target label; `undefined` means the pledge triggers immediately. */
+function formatMcTarget(target) {
+	return target === void 0 ? "Immediate" : formatMarketCap(target);
+}
+/** Break the time until `deadline` (ns) into countdown parts. */
+function getCountdown(deadline, nowMs = Date.now()) {
+	const target = timestampToDate(deadline)?.getTime() ?? nowMs;
+	const totalMs = Math.max(0, target - nowMs);
+	const totalSec = Math.floor(totalMs / 1e3);
+	return {
+		days: Math.floor(totalSec / 86400),
+		hours: Math.floor(totalSec % 86400 / 3600),
+		minutes: Math.floor(totalSec % 3600 / 60),
+		seconds: totalSec % 60,
+		totalMs,
+		expired: totalMs === 0
+	};
+}
+function pad2(value) {
+	return value.toString().padStart(2, "0");
+}
+/** "04d 11h 32m 08s" */
+function formatCountdown(c) {
+	return `${pad2(c.days)}d ${pad2(c.hours)}h ${pad2(c.minutes)}m ${pad2(c.seconds)}s`;
+}
+/** "Oct 21, 2026 · 18:00" */
+function formatDeadline(deadline) {
+	const date = timestampToDate(deadline);
+	if (!date) return "—";
+	return `${date.toLocaleDateString("en-US", {
+		month: "short",
+		day: "numeric",
+		year: "numeric"
+	})} · ${date.toLocaleTimeString("en-US", {
+		hour: "2-digit",
+		minute: "2-digit",
+		hour12: false
+	})}`;
+}
+/** "Oct 21, 2026" */
+function formatDate(timestamp) {
+	const date = timestampToDate(timestamp);
+	if (!date) return "—";
+	return date.toLocaleDateString("en-US", {
+		month: "short",
+		day: "numeric",
+		year: "numeric"
+	});
+}
+/** "10:42:08 AM" — used on activity rails. */
+function formatClockTime(timestamp) {
+	const date = timestampToDate(timestamp);
+	if (!date) return "—";
+	return date.toLocaleTimeString("en-US", {
+		hour: "numeric",
+		minute: "2-digit",
+		second: "2-digit"
+	});
+}
+var relative = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
+/** "3 minutes ago", "in 2 days" */
+function formatRelativeTime(timestamp, nowMs = Date.now()) {
+	const date = timestampToDate(timestamp);
+	if (!date) return "—";
+	const diffSec = Math.round((date.getTime() - nowMs) / 1e3);
+	const abs = Math.abs(diffSec);
+	if (abs < 60) return relative.format(diffSec, "second");
+	if (abs < 3600) return relative.format(Math.round(diffSec / 60), "minute");
+	if (abs < 86400) return relative.format(Math.round(diffSec / 3600), "hour");
+	if (abs < 2592e3) return relative.format(Math.round(diffSec / 86400), "day");
+	return formatDate(timestamp);
+}
+/** Initials for avatar fallbacks: "night_rider" -> "NR". */
+function initialsFor(name) {
+	const parts = name.replace(/^@/, "").split(/[\s._-]+/).filter(Boolean);
+	return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase() || "?";
+}
+//#endregion
+//#region src/components/admin/EditEntryDialog.tsx
+var MC_PRESETS$1 = [
+	100000n,
+	500000n,
+	1000000n
+];
+var digitsOf$1 = (v) => v.replace(/[^\d]/g, "");
+var chip$1 = "label-cine h-9 rounded-sm border px-4 text-[10px] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.98]";
+var chipOn$1 = "border-accent/70 bg-accent/10 text-accent";
+var chipOff$1 = "border-foreground/15 text-muted-foreground";
+function linkKind$1(link) {
+	if (getEmbedUrl(link)) return PostMediaKind.embedLink;
+	const cls = classifyUrl(link);
+	if (cls === "image") return PostMediaKind.image;
+	if (cls === "video") return PostMediaKind.video;
+	return PostMediaKind.link;
+}
+function fileKind$1(file) {
+	if (file.type === "image/gif") return PostMediaKind.gif;
+	if (file.type.startsWith("video/")) return PostMediaKind.video;
+	return PostMediaKind.image;
+}
+function Field$1({ id, label, hint, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex flex-col gap-2",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+				htmlFor: id,
+				className: "label-cine text-[10px] text-muted-foreground",
+				children: label
+			}),
+			children,
+			hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-xs text-muted-foreground/80",
+				children: hint
+			})
+		]
+	});
+}
+function EditForm({ entry, onOpenChange }) {
+	const updatePledge = useUpdatePledge();
+	const updatePost = useUpdatePost();
+	const updateMilestone = useUpdateMilestone();
+	const setTeaser = useSetPledgeTeaser();
+	const fileInput = (0, import_react.useRef)(null);
+	const [title, setTitle] = (0, import_react.useState)(entry.title);
+	const [description, setDescription] = (0, import_react.useState)(entryDescription(entry));
+	const [immediate, setImmediate] = (0, import_react.useState)(entry.kind === "pledge" && entry.pledge.mcTarget === void 0);
+	const [mc, setMc] = (0, import_react.useState)(() => {
+		if (entry.kind === "post") return entry.post.mcOverride !== void 0 ? entry.post.mcOverride.toString() : "";
+		if (entry.kind === "pledge") return entry.pledge.mcTarget?.toString() ?? "";
+		return String(entry.mc);
+	});
+	const [file, setFile] = (0, import_react.useState)(null);
+	const [removeTeaser, setRemoveTeaser] = (0, import_react.useState)(false);
+	const [link, setLink] = (0, import_react.useState)("");
+	const [progress, setProgress] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)(null);
+	const busy = updatePledge.isPending || updatePost.isPending || updateMilestone.isPending || setTeaser.isPending || progress !== null;
+	const mcValue = digitsOf$1(mc) ? BigInt(digitsOf$1(mc)) : null;
+	const hasMc = entry.kind !== "post" && !(entry.kind === "pledge" && immediate);
+	const pickFile = (f) => {
+		if (!f) return;
+		const problem = validateMediaFile(f);
+		if (problem) {
+			setError(problem);
+			if (fileInput.current) fileInput.current.value = "";
+			return;
+		}
+		setError(null);
+		setRemoveTeaser(false);
+		setFile(f);
+	};
+	const handleSubmit = async (e) => {
+		e.preventDefault();
+		const trimmedLink = link.trim();
+		if (!title.trim()) return setError("Add a title.");
+		if (entry.kind !== "post" && !description.trim()) return setError("Add a description.");
+		if (entry.kind !== "post" && hasMc && (mcValue === null || mcValue <= 0n)) return setError("Set a market-cap target above zero.");
+		if (trimmedLink && !isHttpUrl(trimmedLink)) return setError("Link must start with http:// or https://");
+		setError(null);
+		let blob;
+		if (file) {
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			setProgress(0);
+			blob = ExternalBlob$1.fromBytes(bytes, file.type, file.name).withUploadProgress((pct) => setProgress(pct));
+		}
+		const callbacks = {
+			onSuccess: () => {
+				setProgress(null);
+				ue.success("Changes saved", { description: `“${title.trim()}” is updated.` });
+				onOpenChange(false);
+			},
+			onError: (err) => {
+				setProgress(null);
+				setError(friendlyError(err));
+			}
+		};
+		if (entry.kind === "pledge") {
+			const update = {
+				title: title.trim(),
+				description: description.trim(),
+				mcTarget: immediate ? void 0 : mcValue ?? void 0,
+				newMedia: blob && file ? {
+					media: blob,
+					mediaKind: fileKind$1(file)
+				} : trimmedLink ? {
+					link: trimmedLink,
+					mediaKind: "link"
+				} : void 0
+			};
+			const dropTeaser = removeTeaser && !update.newMedia;
+			updatePledge.mutate({
+				pledgeId: entry.pledge.id,
+				update
+			}, dropTeaser ? {
+				...callbacks,
+				onSuccess: () => setTeaser.mutate({
+					pledgeId: entry.pledge.id,
+					teaser: null
+				}, callbacks)
+			} : callbacks);
+		} else if (entry.kind === "post") {
+			const update = {
+				title: title.trim(),
+				description: description.trim(),
+				mcOverride: mcValue ?? void 0,
+				newMedia: blob && file ? {
+					media: blob,
+					mediaKind: fileKind$1(file)
+				} : trimmedLink ? {
+					link: trimmedLink,
+					mediaKind: linkKind$1(trimmedLink)
+				} : void 0
+			};
+			updatePost.mutate({
+				id: entry.post.id,
+				update
+			}, callbacks);
+		} else {
+			const update = {
+				title: title.trim(),
+				description: description.trim(),
+				mcTarget: mcValue ?? void 0
+			};
+			updateMilestone.mutate({
+				id: entry.challenge.id,
+				update
+			}, callbacks);
+		}
+	};
+	const mediaEditable = entry.kind !== "milestone";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+		onSubmit: (e) => void handleSubmit(e),
+		noValidate: true,
+		"data-ocid": "entry.edit.form",
+		className: "flex flex-col gap-5",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field$1, {
+				id: "entry-edit-title",
+				label: "Title",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					id: "entry-edit-title",
+					value: title,
+					maxLength: 120,
+					onChange: (e) => setTitle(e.target.value),
+					"data-ocid": "entry.edit.title.input",
+					className: "glass-field h-11 w-full px-3 text-sm"
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field$1, {
+				id: "entry-edit-description",
+				label: "Description",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					id: "entry-edit-description",
+					rows: 4,
+					value: description,
+					onChange: (e) => setDescription(e.target.value),
+					"data-ocid": "entry.edit.description.textarea",
+					className: "glass-field w-full resize-y px-3 py-3 text-sm leading-relaxed"
+				})
+			}),
+			entry.kind === "pledge" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-wrap gap-2",
+				children: [MC_PRESETS$1.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					"aria-pressed": !immediate && mcValue === p,
+					onClick: () => {
+						setImmediate(false);
+						setMc(p.toString());
+					},
+					"data-ocid": `entry.edit.mc_preset.${p.toString()}.toggle`,
+					className: cn(chip$1, !immediate && mcValue === p ? chipOn$1 : chipOff$1),
+					children: formatMarketCap(p)
+				}, p.toString())), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					"aria-pressed": immediate,
+					onClick: () => setImmediate((v) => !v),
+					"data-ocid": "entry.edit.immediate.toggle",
+					className: cn(chip$1, immediate ? chipOn$1 : chipOff$1),
+					children: "Immediate"
+				})]
+			}),
+			(hasMc || entry.kind === "post") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field$1, {
+				id: "entry-edit-mc",
+				label: entry.kind === "post" ? "Placement override (USD market cap)" : "Market-cap target (USD)",
+				hint: entry.kind === "post" ? "Leave empty to place the post at its original market cap." : void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					id: "entry-edit-mc",
+					inputMode: "numeric",
+					autoComplete: "off",
+					value: mcValue !== null ? formatJbbj(mcValue) : "",
+					onChange: (e) => setMc(e.target.value),
+					placeholder: entry.kind === "post" ? "No override" : "1,000,000",
+					"data-ocid": "entry.edit.mc.input",
+					className: "glass-field h-11 w-full px-3 font-mono text-sm tabular-nums"
+				})
+			}),
+			mediaEditable && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Field$1, {
+				id: "entry-edit-link",
+				label: "Replace media (optional)",
+				hint: "Leave both empty to keep the current media.",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						ref: fileInput,
+						type: "file",
+						accept: "image/*,video/*",
+						onChange: (e) => pickFile(e.target.files?.[0]),
+						"data-ocid": "entry.edit.upload_button",
+						className: "glass-field w-full px-3 py-2 text-xs file:mr-3 file:rounded-sm file:border-0 file:bg-foreground/10 file:px-3 file:py-1 file:text-foreground"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						id: "entry-edit-link",
+						type: "url",
+						value: link,
+						disabled: !!file,
+						onChange: (e) => setLink(e.target.value),
+						placeholder: "…or paste a link (https://)",
+						"data-ocid": "entry.edit.link.input",
+						className: "glass-field h-11 w-full px-3 text-sm disabled:opacity-50"
+					}),
+					entry.kind === "pledge" && entry.media && !file && !link.trim() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						"aria-pressed": removeTeaser,
+						onClick: () => setRemoveTeaser((v) => !v),
+						"data-ocid": "entry.edit.remove_teaser.button",
+						className: "label-cine self-start text-[10px] text-destructive underline-offset-4 hover:underline",
+						children: removeTeaser ? "Keep current teaser" : "Remove current teaser"
+					}),
+					file && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => {
+							setFile(null);
+							if (fileInput.current) fileInput.current.value = "";
+						},
+						"data-ocid": "entry.edit.remove_file.button",
+						className: "label-cine self-start text-[10px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
+						children: ["Remove ", file.name]
+					})
+				]
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				role: "alert",
+				"data-ocid": "entry.edit.error_state",
+				className: "text-sm text-destructive",
+				children: error
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-col gap-3 sm:flex-row-reverse",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "submit",
+					disabled: busy,
+					"data-ocid": "entry.edit.save.button",
+					className: dialogPrimaryButton,
+					children: [busy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin" }), progress !== null ? `Uploading ${Math.round(progress)}%` : busy ? "Saving…" : "Save changes"]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					disabled: busy,
+					onClick: () => onOpenChange(false),
+					"data-ocid": "entry.edit.cancel.button",
+					className: dialogSecondaryButton,
+					children: "Cancel"
+				})]
+			})
+		]
+	});
+}
+/** Admin dialog for editing a milestone, pledge or post. */
+function EditEntryDialog({ entry, open, onOpenChange }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ActionDialog, {
+		open,
+		onOpenChange,
+		ocid: "entry.edit",
+		eyebrow: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Admin" }),
+		title: "Edit entry.",
+		description: `Update “${entry.title}”.`,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EditForm, {
+			entry,
+			onOpenChange
+		})
+	});
+}
+//#endregion
+//#region src/components/admin/EntryAdminControls.tsx
+var base = "label-cine flex items-center justify-center gap-2 rounded-sm text-[10px] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.97]";
+/** Admin edit and delete controls for a timeline entry. Renders nothing for non-admins. */
+function EntryAdminControls({ entry, variant }) {
+	const { isAdmin, isPending } = useIsAdmin();
+	const [editOpen, setEditOpen] = (0, import_react.useState)(false);
+	const [deleteOpen, setDeleteOpen] = (0, import_react.useState)(false);
+	if (isPending || !isAdmin) return null;
+	const compact = variant === "card";
+	const size = compact ? "h-8 w-8 bg-background/70 backdrop-blur-sm" : "h-9 border border-foreground/20 px-3";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex items-center gap-2",
+		"data-ocid": "entry.admin.panel",
+		onClick: (e) => e.stopPropagation(),
+		onPointerDown: (e) => e.stopPropagation(),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				"aria-label": `Edit ${entry.title}`,
+				onClick: (e) => {
+					e.stopPropagation();
+					setEditOpen(true);
+				},
+				"data-ocid": "entry.edit.button",
+				className: cn(base, size, "text-foreground/80 hover:bg-foreground/10 hover:text-foreground"),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
+					className: "h-3.5 w-3.5",
+					strokeWidth: 1.5
+				}), !compact && "Edit"]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				"aria-label": `Delete ${entry.title}`,
+				onClick: (e) => {
+					e.stopPropagation();
+					setDeleteOpen(true);
+				},
+				"data-ocid": "entry.delete.button",
+				className: cn(base, size, "text-destructive hover:bg-destructive/15", !compact && "border-destructive/40"),
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
+					className: "h-3.5 w-3.5",
+					strokeWidth: 1.5
+				}), !compact && "Delete"]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(EditEntryDialog, {
+				entry,
+				open: editOpen,
+				onOpenChange: setEditOpen
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeleteEntryDialog, {
+				entry,
+				open: deleteOpen,
+				onOpenChange: setDeleteOpen
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/ascension/ChallengePreviewCard.tsx
+/** A pointer that travelled further than this between down and up is a drag, not a click. */
+var DRAG_PX = 6;
+var STATUS_CLASS = {
+	locked: "text-foreground/60",
+	unlocked: "status-open",
+	completed: "status-completed",
+	expired: "status-expired"
+};
+function StatusBadge$2({ status, compact }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		"data-testid": "preview-status",
+		className: cn("status-pill shrink-0 whitespace-nowrap", compact ? "gap-1 px-1.5 py-0 text-[8px] tracking-[0.12em]" : "gap-1.5 px-2.5 py-0.5 text-[10px] tracking-[0.14em]", STATUS_CLASS[status]),
+		children: PREVIEW_STATUS_LABELS[status]
+	});
+}
+/**
+* Click-to-play proof video. The <video> is not mounted (no network load)
+* until the user presses the play button; the poster is a gradient and only
+* the centered button captures pointer events, so the rest of the media area
+* still reaches the card's select button.
+*/
+function VideoMedia({ entry, url, height, compact, base }) {
+	const [playing, setPlaying] = (0, import_react.useState)(false);
+	const videoRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!playing) return;
+		videoRef.current?.play().catch(() => {});
+	}, [playing]);
+	if (playing) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "preview-media",
+		className: cn(base, "pointer-events-auto bg-background/60"),
+		style: { height },
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("video", {
+			ref: videoRef,
+			"data-testid": "preview-video",
+			"data-ocid": `timeline.video.${entry.kind}.${entry.index}`,
+			src: url,
+			controls: true,
+			playsInline: true,
+			preload: "auto",
+			"aria-label": `Proof video: ${entry.title}`,
+			className: "h-full w-full object-contain"
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "preview-media",
+		className: cn(base, "pointer-events-none flex items-center justify-center bg-gradient-to-br from-primary/25 via-accent/15 to-card/20"),
+		style: { height },
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			"data-testid": "preview-video-play",
+			"data-ocid": `timeline.video_play_button.${entry.kind}.${entry.index}`,
+			"aria-label": "Play video",
+			onPointerDown: (e) => e.stopPropagation(),
+			onClick: (e) => {
+				e.stopPropagation();
+				setPlaying(true);
+			},
+			className: cn("pointer-events-auto relative z-20 flex items-center justify-center rounded-full border border-primary/60 bg-background/70 text-foreground shadow-subtle backdrop-blur-sm transition-transform duration-200 ease-out hover:scale-110 hover:bg-primary hover:text-primary-foreground focus-visible:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none", compact ? "h-10 w-10" : "h-14 w-14"),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
+				className: cn("translate-x-px", compact ? "h-4 w-4" : "h-6 w-6"),
+				fill: "currentColor",
+				"aria-hidden": "true"
+			})
+		})
+	});
+}
+/** Fixed-aspect media box: the single proof video or image. Callers only render it with media. */
+function CardMedia({ entry, media, height, compact }) {
+	const base = "relative z-10 w-full shrink-0 overflow-hidden";
+	if (media.kind === "embed") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "preview-media",
+		"data-ocid": `timeline.embed.${entry.kind}.${entry.index}`,
+		className: cn(base, "pointer-events-none flex items-center justify-center bg-gradient-to-br from-primary/25 via-accent/15 to-card/20"),
+		style: { height },
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"aria-hidden": "true",
+			className: cn("flex items-center justify-center rounded-full border border-primary/60 bg-background/70 text-foreground shadow-subtle backdrop-blur-sm", compact ? "h-10 w-10" : "h-14 w-14"),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
+				className: cn("translate-x-px", compact ? "h-4 w-4" : "h-6 w-6"),
+				fill: "currentColor"
+			})
+		})
+	});
+	if (media.kind === "video") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VideoMedia, {
+		entry,
+		url: media.url,
+		height,
+		compact,
+		base
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "preview-media",
+		className: cn(base, "pointer-events-none bg-background/40"),
+		style: { height },
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+			"data-testid": "preview-image",
+			src: media.url,
+			alt: "",
+			loading: "lazy",
+			decoding: "async",
+			draggable: false,
+			className: "h-full w-full object-cover"
+		})
+	});
+}
+/**
+* One feed post on the timeline. The stretched button underneath is the click
+* and keyboard target (details popup); media sits above it so video controls
+* never open the popup, while text and images are pointer-transparent so a
+* click on the card body reaches the button.
+*/
+function ChallengePreviewCard({ entry, status, metrics, height, top, left, selected, onSelect, onKeyboardFocus }) {
+	const down = (0, import_react.useRef)(null);
+	const { compact } = metrics;
+	const creator = entryCreator(entry);
+	const statusLabel = PREVIEW_STATUS_LABELS[status];
+	const media = entryThumb(entry);
+	const cardHeight = height ?? (media ? metrics.height : metrics.heightNoMedia);
+	const onPointerDown = (e) => {
+		down.current = {
+			x: e.clientX,
+			y: e.clientY
+		};
+	};
+	const onClick = (e) => {
+		const start = down.current;
+		down.current = null;
+		if (e.detail !== 0 && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_PX) return;
+		onSelect(entry.id);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+		"data-timeline-card": "",
+		"data-status": status,
+		className: cn("glass-panel group pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl !bg-card/35 text-left shadow-subtle transition-smooth", "border-primary/30 hover:border-primary/60", selected ? "z-20 border-accent/80 ring-1 ring-accent" : "z-10 hover:z-20", status === "expired" && "opacity-80"),
+		style: {
+			top,
+			left,
+			width: metrics.width,
+			height: cardHeight
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				"data-testid": `challenge-marker-${entry.id}`,
+				"data-timeline-card": "",
+				"data-ocid": `timeline.map_marker.${entry.kind}.${entry.index}`,
+				"data-status": status,
+				"aria-label": entry.kind === "post" ? `${entryLabel(entry)}: ${entry.title}, posted at ${formatMcShort(entry.mc)}` : `${entryLabel(entry)}: ${entry.title}, ${statusLabel}, target ${formatMcShort(entry.mc)}`,
+				"aria-pressed": selected,
+				onPointerDown,
+				onClick,
+				onFocus: (e) => {
+					if (e.currentTarget.matches(":focus-visible")) onKeyboardFocus(entry.mc);
+				},
+				className: "absolute inset-0 z-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: cn("pointer-events-none relative z-10 flex shrink-0 items-center gap-2", compact ? "px-2.5" : "px-4"),
+				style: { height: metrics.headerHeight },
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						"aria-hidden": "true",
+						className: cn("flex shrink-0 items-center justify-center rounded-full bg-primary/25 font-display font-semibold uppercase text-foreground", compact ? "h-5 w-5 text-[10px]" : "h-7 w-7 text-xs"),
+						children: creator.slice(0, 1)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "min-w-0 flex-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: cn("block truncate font-body font-semibold text-foreground", compact ? "text-[11px] leading-[14px]" : "text-[13px] leading-[16px]", creator === "JBBJ" && "tracking-wider"),
+							children: creator
+						}), !compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "block truncate text-[10px] leading-[13px] text-muted-foreground",
+							children: entryLabel(entry)
+						})]
+					}),
+					entry.kind !== "post" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusBadge$2, {
+						status,
+						compact
+					})
+				]
+			}),
+			media && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardMedia, {
+				entry,
+				media,
+				height: metrics.mediaHeight,
+				compact
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: cn("pointer-events-none relative z-10 flex min-h-0 flex-col overflow-hidden", compact ? "gap-[3px] px-2.5 py-2" : "gap-1 px-4 py-3"),
+				style: { height: metrics.bodyHeight },
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: cn("line-clamp-2 shrink-0 break-words font-display italic text-foreground", compact ? "text-[15px] leading-[18px]" : "text-[17px] leading-[22px]"),
+						children: entry.title
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: cn("line-clamp-3 min-h-0 break-words text-muted-foreground", compact ? "text-[11px] leading-[14px]" : "text-[13px] leading-[18px]"),
+						children: entryDescription(entry)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: cn("flex shrink-0 items-baseline gap-2", compact ? "h-4" : "mt-1 h-5"),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "label-cine text-[9px] tracking-[0.2em] text-muted-foreground",
+							children: entry.kind === "post" ? "Posted at" : "Target"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: cn("truncate font-mono font-semibold tabular-nums text-foreground", compact ? "text-[11px]" : "text-sm"),
+							children: formatMcFull(entry.mc)
+						})]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "absolute bottom-2 right-2 z-30",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EntryAdminControls, {
+					entry,
+					variant: "card"
+				})
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/ascension/ChallengeMarker.tsx
+function StarGlyph({ className, style }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+		viewBox: "0 0 24 24",
+		"aria-hidden": "true",
+		className,
+		style,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+			fill: "currentColor",
+			d: "M12 0c.6 6.5 5.5 11.4 12 12-6.5.6-11.4 5.5-12 12-.6-6.5-5.5-11.4-12-12C6.5 11.4 11.4 6.5 12 0Z"
+		})
+	});
+}
+/** Ring dot (open / locked) or permanent star (completed). */
+function MarkerGlyph({ completed, selected, scale = 1 }) {
+	return completed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StarGlyph, {
+		className: cn("text-star star-glow transition-smooth group-hover:scale-125 group-focus-visible:scale-125", selected && "scale-125"),
+		style: {
+			width: 24 * scale,
+			height: 24 * scale
+		}
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: cn("block rounded-full border border-foreground/70 bg-background transition-smooth group-hover:scale-150 group-hover:border-foreground group-focus-visible:scale-150", selected && "scale-150 border-accent"),
+		style: {
+			width: 10 * scale,
+			height: 10 * scale
+		}
+	});
+}
+/**
+* Straight diagonal connector from the milestone on the rail (x=0) to the
+* attachment dot at the card edge (x=±offset, card centre). It lives in the
+* (parallax) cards layer, so the rail end is re-derived every frame from the
+* scroll snapshot: the card end follows the card, the rail end stays on the
+* milestone. One segment with butt caps: nothing extends past either centre.
+*/
+function ChallengeConnector({ placed, parallax, totalLength, completed, selected }) {
+	const pathRef = (0, import_react.useRef)(null);
+	const s = placed.side === "left" ? -1 : 1;
+	const e = placed.offset;
+	const depth = 1 + parallax;
+	const centre = placed.top + placed.height / 2;
+	useScrollFrame((0, import_react.useCallback)((state) => {
+		const path = pathRef.current;
+		if (!path) return;
+		const reading = (1 - state.progress) * totalLength;
+		const dy = placed.y + parallax * reading - depth * centre;
+		path.setAttribute("d", `M0 ${dy.toFixed(2)}L${s * e} 0`);
+	}, [
+		placed.y,
+		parallax,
+		totalLength,
+		depth,
+		centre,
+		e,
+		s
+	]));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
+		"aria-hidden": "true",
+		width: "1",
+		height: "1",
+		"data-testid": `challenge-connector-${placed.id}`,
+		className: cn("pointer-events-none absolute left-0 z-0 overflow-visible transition-colors", selected ? "text-accent" : completed ? "text-star/60" : "text-foreground/35"),
+		style: { top: depth * centre },
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+			ref: pathRef,
+			fill: "none",
+			stroke: "currentColor",
+			strokeWidth: 1,
+			strokeLinecap: "butt",
+			strokeLinejoin: "miter"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+			cx: s * e,
+			cy: 0,
+			r: 2,
+			fill: "currentColor"
+		})]
+	});
+}
+/** Rail glyph at the exact milestone y. The card is the keyboard target. */
+function ChallengeGlyph({ entry, y, selected, onSelect }) {
+	const markerScale = useVisualSettings((s) => s.timelineMarkerScale);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		tabIndex: -1,
+		"aria-hidden": "true",
+		"data-testid": `marker-glyph-${entry.id}`,
+		"data-ocid": `timeline.glyph.${entry.kind}.${entry.index}`,
+		onClick: () => onSelect(entry.id),
+		className: "group pointer-events-auto absolute left-0 z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none",
+		style: { top: y },
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MarkerGlyph, {
+			completed: entry.completed,
+			selected,
+			scale: markerScale
+		})
+	});
+}
+/** The preview card, positioned in the parallax cards layer. */
+function ChallengeCard({ entry, placed, metrics, parallax, currentMc, selected, onSelect, onKeyboardFocus }) {
+	const centre = (placed.top + placed.height / 2) * (1 + parallax);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengePreviewCard, {
+		entry,
+		status: entryPreviewStatus(entry, currentMc),
+		metrics,
+		height: placed.height,
+		top: centre - placed.height / 2,
+		left: placed.side === "left" ? -(placed.offset + metrics.width) : placed.offset,
+		selected,
+		onSelect,
+		onKeyboardFocus
+	});
+}
+//#endregion
+//#region src/components/ascension/TimelineLayer.tsx
+function useViewportWidth() {
+	const [w, setW] = (0, import_react.useState)(() => window.innerWidth);
+	(0, import_react.useEffect)(() => {
+		const onResize = () => setW(window.innerWidth);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, []);
+	return w;
+}
+/** Half-height (px) of the band around the live "JBBJ is here" marker kept clear. */
+var HERE_CLEAR_HALF = 14;
+/** Static, non-interactive track content (rail, ticks, labels). */
+var TimelineDecor = (0, import_react.memo)(function TimelineDecor({ warp, currentMc }) {
+	const lineWidth = useVisualSettings((s) => s.timelineLineWidth);
+	const tickThickness = useVisualSettings((s) => s.timelineTickThickness);
+	const labelScale = useVisualSettings((s) => s.timelineLabelScale);
+	const currentScale = useVisualSettings((s) => s.timelineCurrentMarkerScale);
+	const yOf = (mc) => warpTrackY(warp, mc);
+	const trackHeight = yOf(ASCENSION_CONFIG.minMc);
+	const hasCurrent = currentMc !== null;
+	const hereY = hasCurrent ? yOf(currentMc) : trackHeight;
+	const tickColor = (mc) => hasCurrent && mc <= currentMc ? TIMELINE_COLORS.hotPink : TIMELINE_COLORS.creamWhite;
+	const hereLabel = hasCurrent ? formatMarketCap$1(currentMc) ?? formatMcShort(currentMc) : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "absolute -top-[40vh] left-0 h-[40vh] -translate-x-1/2",
+			style: {
+				width: lineWidth,
+				backgroundImage: `linear-gradient(to top, ${TIMELINE_COLORS.creamWhite}, transparent)`
+			}
+		}),
+		hasCurrent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			"data-testid": "rail-segment-current",
+			className: "absolute left-0 -translate-x-1/2",
+			style: {
+				top: hereY,
+				width: lineWidth,
+				height: Math.max(trackHeight - hereY, 0),
+				backgroundColor: TIMELINE_COLORS.hotPink
+			}
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			"data-testid": "rail-segment-top",
+			className: "absolute left-0 -translate-x-1/2",
+			style: {
+				top: 0,
+				width: lineWidth,
+				height: Math.max(hereY, 0),
+				backgroundColor: TIMELINE_COLORS.creamWhite
+			}
+		}),
+		MINOR_TICKS.map((mc) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "absolute left-0 w-2 -translate-x-1/2 bg-foreground/35",
+			style: {
+				top: yOf(mc),
+				height: tickThickness,
+				marginTop: -(tickThickness - 1) / 2
+			}
+		}, `minor-${mc}`)),
+		MAJOR_TICKS.map((mc) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			"data-testid": `tick-${mc}`,
+			className: "absolute left-0 flex -translate-y-1/2 items-center",
+			style: { top: yOf(mc) },
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "w-4 -translate-x-1/2",
+				style: {
+					height: tickThickness,
+					backgroundColor: tickColor(mc)
+				}
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ml-3 font-mono tracking-wider tabular-nums",
+				style: {
+					color: tickColor(mc),
+					fontSize: 11 * labelScale
+				},
+				children: formatMcShort(mc)
+			})]
+		}, `major-${mc}`)),
+		hasCurrent ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			"data-testid": "jbbj-here-marker",
+			"data-ocid": "timeline.current.panel",
+			className: "pointer-events-none absolute right-0 flex -translate-y-1/2 items-center",
+			style: { top: hereY },
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mr-3 flex flex-col items-end gap-1.5 text-right md:flex-row md:items-center md:gap-2",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "label-cine whitespace-nowrap text-foreground",
+						style: { fontSize: 10 * labelScale },
+						children: "JBBJ is here"
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "h-px w-10 md:w-24",
+					style: { backgroundImage: `linear-gradient(to right, transparent, ${TIMELINE_COLORS.hotPink})` }
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "relative flex translate-x-1/2 items-center justify-center",
+					style: {
+						width: 12 * currentScale,
+						height: 12 * currentScale
+					},
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "absolute inset-0 rounded-full motion-safe:animate-marker-ping",
+						style: { backgroundColor: TIMELINE_COLORS.hotPinkPing }
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rounded-full",
+						style: {
+							width: 8 * currentScale,
+							height: 8 * currentScale,
+							backgroundColor: TIMELINE_COLORS.hotPink,
+							boxShadow: `0 0 ${10 * currentScale}px ${2 * currentScale}px ${TIMELINE_COLORS.hotPinkGlow}`
+						}
+					})]
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-testid": "jbbj-here-label",
+			className: "absolute left-0 ml-16 -translate-y-1/2 font-mono tracking-wider tabular-nums md:ml-20",
+			style: {
+				top: hereY,
+				color: TIMELINE_COLORS.hotPink,
+				fontSize: 10 * labelScale
+			},
+			children: hereLabel
+		})] }) : null
+	] });
+});
+/** Rail glyphs at the exact milestone positions (rail layer, no parallax). */
+var RailGlyphs = (0, import_react.memo)(function RailGlyphs({ entries, placed, selectedId, onSelect }) {
+	const byId = (0, import_react.useMemo)(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: placed.map((p) => {
+		const entry = byId.get(p.id);
+		return entry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengeGlyph, {
+			entry,
+			y: p.y,
+			selected: selectedId === p.id,
+			onSelect
+		}, p.id) : null;
+	}) });
+});
+/** Connectors and preview cards: the nearer, parallax layer. */
+var CardsContent = (0, import_react.memo)(function CardsContent({ entries, placed, metrics, parallax, warp, currentMc, selectedId, onSelect, onKeyboardFocus }) {
+	const byId = (0, import_react.useMemo)(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [placed.map((p) => {
+		const entry = byId.get(p.id);
+		return entry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengeConnector, {
+			placed: p,
+			parallax,
+			totalLength: warp.totalLength,
+			completed: entry.completed,
+			selected: selectedId === p.id
+		}, `connector-${p.id}`) : null;
+	}), placed.map((p) => {
+		const entry = byId.get(p.id);
+		return entry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengeCard, {
+			entry,
+			placed: p,
+			metrics,
+			parallax,
+			currentMc,
+			selected: selectedId === p.id,
+			onSelect,
+			onKeyboardFocus
+		}, p.id) : null;
+	})] });
+});
+/** 0 at the hero (progress 0) → 1 by progress 0.05: the ruler appears as the ascent begins. */
+function timelineReveal(progress) {
+	return clamp01$1(progress / .05);
+}
+/** The mounted timeline: DOM, horizontal plane offset and imperative scroll transforms. */
+function TimelineScene({ viewportHeight, entries, selectedId, onSelect, onKeyboardFocus, placed, metrics, parallax, warp, decorMc, planeLeft, inert }) {
+	const layerRef = (0, import_react.useRef)(null);
+	const decorRef = (0, import_react.useRef)(null);
+	const glyphsRef = (0, import_react.useRef)(null);
+	const cardsRef = (0, import_react.useRef)(null);
+	const shiftRef = (0, import_react.useRef)(null);
+	const onPlane = planeLeft !== void 0;
+	useSceneOffset(shiftRef, onPlane ? SCENE_DEPTH.hero : SCENE_DEPTH.timeline);
+	useScrollFrame((0, import_react.useCallback)((s) => {
+		const reading = viewportHeight * ASCENSION_CONFIG.readingPoint;
+		const railY = (1 - clamp01$1(s.progress)) * warp.totalLength;
+		const over = s.overscroll ?? 0;
+		const rail = `translate3d(0, ${reading - railY + over}px, 0)`;
+		const cards = `translate3d(0, ${reading - (1 + parallax) * railY + over}px, 0)`;
+		if (decorRef.current) decorRef.current.style.transform = rail;
+		if (glyphsRef.current) glyphsRef.current.style.transform = rail;
+		if (cardsRef.current) cardsRef.current.style.transform = cards;
+		const layer = layerRef.current;
+		if (layer) {
+			const reveal = onPlane ? 1 : timelineReveal(s.progress);
+			layer.style.opacity = String(reveal);
+			layer.style.visibility = reveal === 0 ? "hidden" : "visible";
+		}
+	}, [
+		viewportHeight,
+		warp,
+		parallax,
+		onPlane
+	]));
+	const trackStyle = { height: warp.totalLength };
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref: layerRef,
+		"data-testid": "layer-timeline",
+		"data-ocid": "layer.timeline.section",
+		inert,
+		className: "pointer-events-none fixed inset-0 z-10 overflow-clip",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			ref: shiftRef,
+			"data-testid": "timeline-shift",
+			className: "absolute inset-y-0 will-change-transform",
+			style: {
+				left: `${planeLeft ?? 0}%`,
+				right: `${-(planeLeft ?? 0)}%`
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "absolute inset-y-0 left-1/2 w-[min(100vw,1100px)] -translate-x-1/2",
+					children: [decorMc === null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						"data-testid": "jbbj-here-unavailable",
+						"data-ocid": "timeline.current.empty_state",
+						className: "label-cine pointer-events-none absolute right-5 top-[8.75rem] whitespace-nowrap text-[10px] text-muted-foreground md:top-[9.75rem]",
+						children: "MC unavailable"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						ref: decorRef,
+						"data-testid": "timeline-track",
+						className: "absolute left-1/2 top-0 will-change-transform",
+						style: trackStyle,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TimelineDecor, {
+							warp,
+							currentMc: decorMc
+						})
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					ref: cardsRef,
+					"data-testid": "timeline-cards",
+					className: "absolute left-1/2 top-0 will-change-transform",
+					style: { height: warp.totalLength * (1 + parallax) },
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardsContent, {
+						entries,
+						placed,
+						metrics,
+						parallax,
+						warp,
+						currentMc: decorMc,
+						selectedId,
+						onSelect,
+						onKeyboardFocus
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					ref: glyphsRef,
+					className: "absolute left-1/2 top-0 will-change-transform",
+					style: trackStyle,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailGlyphs, {
+						entries,
+						placed,
+						selectedId,
+						onSelect
+					})
+				})
+			]
+		})
+	});
+}
+/**
+* Layer 2 — the market-cap timeline. Its constant props never change per frame:
+* position and reveal are written imperatively from the shared scroll snapshot
+* (store subscription), so no React render sits between the spring and the
+* screen. The whole timeline (rail, ticks, labels, markers) is always sharp:
+* no blur filter, trail or streak is applied at any scroll speed.
+*/
+var TimelineLayer = (0, import_react.memo)(function TimelineLayer(props) {
+	const { currentMc, planeLeft, inert, hidden, ...markerProps } = props;
+	const { viewportHeight, entries, selectedId, onSelect, onKeyboardFocus } = markerProps;
+	const decorMc = currentMc === void 0 ? ASCENSION_CONFIG.demoCurrentMc : currentMc;
+	const viewportWidth = useViewportWidth();
+	const cardScale = useVisualSettings((s) => s.challengeCardScale);
+	const cardSpacing = useVisualSettings((s) => s.challengeCardSpacing);
+	const connectorLength = useVisualSettings((s) => s.challengeConnectorLength);
+	const parallax = useVisualSettings((s) => s.challengeCardParallax);
+	const metrics = (0, import_react.useMemo)(() => previewMetrics(viewportWidth, {
+		scale: cardScale,
+		spacing: cardSpacing,
+		connector: connectorLength
+	}), [
+		viewportWidth,
+		cardScale,
+		cardSpacing,
+		connectorLength
+	]);
+	const mcs = (0, import_react.useMemo)(() => entries.map((e) => e.mc), [entries]);
+	const heights = (0, import_react.useMemo)(() => entries.map((e) => cardHeight(metrics, entryThumb(e) !== null)), [entries, metrics]);
+	const warp = (0, import_react.useMemo)(() => computeWarp({
+		viewportHeight,
+		mcs,
+		cardHeight: metrics.height,
+		heights,
+		gap: metrics.gap,
+		liveMc: decorMc,
+		liveClear: liveClearance(metrics, HERE_CLEAR_HALF)
+	}), [
+		viewportHeight,
+		mcs,
+		heights,
+		metrics,
+		decorMc
+	]);
+	(0, import_react.useLayoutEffect)(() => {
+		publishLayoutWarp(warp);
+		return () => clearLayoutWarp(warp);
+	}, [warp]);
+	const placed = (0, import_react.useMemo)(() => layoutPreviews(entries.map((e, i) => ({
+		id: e.id,
+		y: warpTrackY(warp, e.mc),
+		height: heights[i]
+	})), metrics, decorMc === null ? [] : [{
+		y: warpTrackY(warp, decorMc),
+		half: HERE_CLEAR_HALF
+	}]), [
+		entries,
+		heights,
+		metrics,
+		decorMc,
+		warp
+	]);
+	return hidden ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TimelineScene, {
+		viewportHeight,
+		entries,
+		selectedId,
+		onSelect,
+		onKeyboardFocus,
+		placed,
+		metrics,
+		parallax,
+		warp,
+		decorMc,
+		planeLeft,
+		inert
+	});
+});
+//#endregion
+//#region src/components/ascension/ReadingHud.tsx
+/**
+* Fixed reading point: reticle on the line plus the live MC reading. When the
+* timeline has published its expanded layout the reading is derived from the
+* shared mapping (and re-derived when that layout changes); otherwise the
+* `mc` prop is shown.
+*/
+function ReadingHud({ mc, progress }) {
+	const reading = useLayoutWarp() ? progressToMc(progress) : mc;
+	const vars = { "--reading": `${ASCENSION_CONFIG.readingPoint * 100}%` };
+	const reveal = useRaceStore((s) => s.status !== "idle") ? 0 : timelineReveal(progress);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "pointer-events-none fixed inset-0 z-30",
+		style: vars,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			"aria-hidden": "true",
+			className: "absolute left-1/2 top-[var(--reading)] flex -translate-x-1/2 -translate-y-1/2 items-center gap-6",
+			style: {
+				opacity: reveal,
+				visibility: reveal === 0 ? "hidden" : "visible"
+			},
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "h-px w-6 bg-gradient-to-l from-foreground/60 to-transparent md:w-10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "h-px w-6 bg-gradient-to-r from-foreground/60 to-transparent md:w-10" })]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "absolute left-[max(1.25rem,env(safe-area-inset-left,0px))] top-[calc(7.5rem+env(safe-area-inset-top,0px))] flex flex-col gap-1.5 md:left-[max(3.5rem,env(safe-area-inset-left,0px))] md:top-[calc(8.25rem+env(safe-area-inset-top,0px))]",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "label-cine text-[10px] text-muted-foreground",
+				children: "ERECTION LEVEL"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("output", {
+				"data-testid": "current-mc",
+				"data-ocid": "hud.current_mc.panel",
+				"aria-label": "Current market cap reading",
+				className: "font-body text-xl font-semibold tracking-wider text-foreground tabular-nums md:text-2xl",
+				children: formatMcFull(reading)
+			})]
+		})]
+	});
+}
+//#endregion
+//#region src/lib/ui/dialogStore.ts
+/** Open/closed state for the site-wide Mission and Token info popups. */
+var useDialogStore = create((set) => ({
+	missionOpen: false,
+	tokenOpen: false,
+	openMission: () => set({ missionOpen: true }),
+	closeMission: () => set({ missionOpen: false }),
+	openToken: () => set({ tokenOpen: true }),
+	closeToken: () => set({ tokenOpen: false })
+}));
+//#endregion
+//#region src/components/MissionDialog.tsx
+/** Pink/plum glass surface shared by the Mission and Token popups. */
+var glassDialogClass = "flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-3xl border border-primary/40 bg-card/80 p-0 text-foreground shadow-2xl backdrop-blur-xl";
+var glassCloseClass = "nav-item -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/70";
+/** Blocks wheel/touch input from reaching the window-level scroll engine. */
+function useIsolateScrollInput$1(active) {
+	(0, import_react.useEffect)(() => {
+		if (!active) return;
+		const stop = (e) => e.stopPropagation();
+		window.addEventListener("wheel", stop, { capture: true });
+		window.addEventListener("touchmove", stop, { capture: true });
+		return () => {
+			window.removeEventListener("wheel", stop, { capture: true });
+			window.removeEventListener("touchmove", stop, { capture: true });
+		};
+	}, [active]);
+}
+var POINTS = [
+	{
+		title: "Climb",
+		body: "Every challenge sits on the timeline at a market cap. The higher JBBJ climbs, the more of them unlock."
+	},
+	{
+		title: "Pledge",
+		body: "Back the challenges you want to see. The community stacks the pot, the crowd picks the chaos."
+	},
+	{
+		title: "Deliver",
+		body: "Once the target market cap is hit, the creator has to do it. On video. With proof. No excuses."
+	}
+];
+/** The Mission copy: headline, intro and the three numbered points. */
+function MissionBody({ Title = "h2", Description = "p" }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			"data-ocid": "mission.headline",
+			className: "mb-4 font-display text-4xl font-extrabold uppercase leading-none tracking-tight text-foreground sm:text-5xl md:text-6xl",
+			children: "HOW HARD R U?"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Title, {
+			className: "text-cine-title text-2xl text-primary md:text-3xl",
+			children: "MISSION"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Description, {
+			className: "mt-4 font-body text-base leading-relaxed text-foreground/90",
+			children: "JBBJ: THE ERECTION is a community timeline of ridiculous challenges that unlock as the JBBJ token's market cap climbs. Pledge to fund the ones you want. When the target is reached, the creator must complete the challenge with video proof."
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+			className: "mt-6 flex flex-col gap-3",
+			children: POINTS.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "flex gap-4 rounded-2xl border border-primary/20 bg-background/40 p-4",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					"aria-hidden": "true",
+					className: "font-display text-2xl font-extrabold leading-none text-primary",
+					children: i + 1
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "min-w-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+						className: "font-display text-lg font-extrabold leading-tight text-foreground",
+						children: p.title
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mt-1 font-body text-sm leading-relaxed text-foreground/75",
+						children: p.body
+					})]
+				})]
+			}, p.title))
+		})
+	] });
+}
+//#endregion
+//#region src/components/jbbj/JbbjInfoSection.tsx
+/**
+* Append an entry here to add a card to the section. Copy stays descriptive:
+* no figures and no trading controls until real data sources exist.
+*/
+var INFO_ENTRIES = [
+	{
+		id: "about",
+		icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Info, { className: "h-5 w-5" }),
+		title: "About JBBJ",
+		description: "JBBJ is a playful community token on the Internet Computer. Race to the top, take on challenges and watch the Erection Level rise with the market cap."
+	},
+	{
+		id: "token_data",
+		icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChartColumn, { className: "h-5 w-5" }),
+		title: "Token data and on-chain analytics",
+		description: "A home for JBBJ token facts and the on-chain activity behind them.",
+		status: "Coming soon"
+	},
+	{
+		id: "icpswap",
+		icon: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Repeat2, { className: "h-5 w-5" }),
+		title: "ICPSwap",
+		description: "A planned spot for ICPSwap access for JBBJ.",
+		status: "Coming soon"
+	}
+];
+function InfoCard({ entry }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
+		"data-ocid": `jbbj.info.${entry.id}.card`,
+		className: "flex flex-col gap-3 rounded-3xl border border-primary/30 bg-card/80 p-5 text-left shadow-2xl backdrop-blur-sm",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"aria-hidden": "true",
+				className: "flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary",
+				children: entry.icon
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "font-display text-lg leading-tight text-foreground",
+				children: entry.title
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "font-body text-sm leading-relaxed text-foreground/80",
+				children: entry.description
+			}),
+			entry.status && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mt-auto inline-flex w-fit items-center rounded-full border border-primary/40 px-3 py-1 font-body text-[10px] font-semibold uppercase tracking-[0.2em] text-primary",
+				children: entry.status
+			})
+		]
+	});
+}
+/**
+* The lower JBBJ information section: the slot one screen below the title in
+* the vertical world, reached by scrolling down from JBBJ. Mounted with no
+* props; extend it by appending to INFO_ENTRIES.
+*/
+function JbbjInfoSection() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+		"aria-labelledby": "jbbj-info-heading",
+		"data-testid": "jbbj-info-section",
+		"data-ocid": "jbbj.info.section",
+		className: "flex h-full w-full items-center justify-center bg-gradient-to-b from-background/40 via-card/60 to-background/80 px-5 pb-10 pt-20 md:px-8 md:pt-24",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex w-full max-w-5xl flex-col gap-6 md:gap-8",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-col gap-2 text-center",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "font-body text-[11px] font-semibold uppercase tracking-[0.3em] text-primary",
+						children: "Beneath the surface"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						id: "jbbj-info-heading",
+						className: "font-display text-3xl leading-tight text-foreground md:text-5xl",
+						children: "The JBBJ deep dive"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "mx-auto max-w-xl font-body text-sm leading-relaxed text-foreground/80 md:text-base",
+						children: "Scroll back up to return to the title."
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				"data-ocid": "jbbj.info.list",
+				className: "grid gap-4 md:grid-cols-3 md:gap-6",
+				children: INFO_ENTRIES.map((entry) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoCard, { entry }, entry.id))
+			})]
+		})
+	});
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-slot@1.2.4_@types+react@19.1.17_react@19.1.5/node_modules/@radix-ui/react-slot/dist/index.mjs
+var REACT_LAZY_TYPE = Symbol.for("react.lazy");
+var use = import_react[" use ".trim().toString()];
+function isPromiseLike(value) {
+	return typeof value === "object" && value !== null && "then" in value;
+}
+function isLazyComponent(element) {
+	return element != null && typeof element === "object" && "$$typeof" in element && element.$$typeof === REACT_LAZY_TYPE && "_payload" in element && isPromiseLike(element._payload);
+}
+// @__NO_SIDE_EFFECTS__
+function createSlot(ownerName) {
+	const SlotClone = /* @__PURE__ */ createSlotClone(ownerName);
+	const Slot2 = import_react.forwardRef((props, forwardedRef) => {
+		let { children, ...slotProps } = props;
+		if (isLazyComponent(children) && typeof use === "function") children = use(children._payload);
+		const childrenArray = import_react.Children.toArray(children);
+		const slottable = childrenArray.find(isSlottable);
+		if (slottable) {
+			const newElement = slottable.props.children;
+			const newChildren = childrenArray.map((child) => {
+				if (child === slottable) {
+					if (import_react.Children.count(newElement) > 1) return import_react.Children.only(null);
+					return import_react.isValidElement(newElement) ? newElement.props.children : null;
+				} else return child;
+			});
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlotClone, {
+				...slotProps,
+				ref: forwardedRef,
+				children: import_react.isValidElement(newElement) ? import_react.cloneElement(newElement, void 0, newChildren) : null
+			});
+		}
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlotClone, {
+			...slotProps,
+			ref: forwardedRef,
+			children
+		});
+	});
+	Slot2.displayName = `${ownerName}.Slot`;
+	return Slot2;
+}
+var Slot$1 = /* @__PURE__ */ createSlot("Slot");
+// @__NO_SIDE_EFFECTS__
+function createSlotClone(ownerName) {
+	const SlotClone = import_react.forwardRef((props, forwardedRef) => {
+		let { children, ...slotProps } = props;
+		if (isLazyComponent(children) && typeof use === "function") children = use(children._payload);
+		if (import_react.isValidElement(children)) {
+			const childrenRef = getElementRef(children);
+			const props2 = mergeProps(slotProps, children.props);
+			if (children.type !== import_react.Fragment) props2.ref = forwardedRef ? composeRefs(forwardedRef, childrenRef) : childrenRef;
+			return import_react.cloneElement(children, props2);
+		}
+		return import_react.Children.count(children) > 1 ? import_react.Children.only(null) : null;
+	});
+	SlotClone.displayName = `${ownerName}.SlotClone`;
+	return SlotClone;
+}
+var SLOTTABLE_IDENTIFIER = Symbol("radix.slottable");
+function isSlottable(child) {
+	return import_react.isValidElement(child) && typeof child.type === "function" && "__radixId" in child.type && child.type.__radixId === SLOTTABLE_IDENTIFIER;
+}
+function mergeProps(slotProps, childProps) {
+	const overrideProps = { ...childProps };
+	for (const propName in childProps) {
+		const slotPropValue = slotProps[propName];
+		const childPropValue = childProps[propName];
+		if (/^on[A-Z]/.test(propName)) {
+			if (slotPropValue && childPropValue) overrideProps[propName] = (...args) => {
+				const result = childPropValue(...args);
+				slotPropValue(...args);
+				return result;
+			};
+			else if (slotPropValue) overrideProps[propName] = slotPropValue;
+		} else if (propName === "style") overrideProps[propName] = {
+			...slotPropValue,
+			...childPropValue
+		};
+		else if (propName === "className") overrideProps[propName] = [slotPropValue, childPropValue].filter(Boolean).join(" ");
+	}
+	return {
+		...slotProps,
+		...overrideProps
+	};
+}
+function getElementRef(element) {
+	let getter = Object.getOwnPropertyDescriptor(element.props, "ref")?.get;
+	let mayWarn = getter && "isReactWarning" in getter && getter.isReactWarning;
+	if (mayWarn) return element.ref;
+	getter = Object.getOwnPropertyDescriptor(element, "ref")?.get;
+	mayWarn = getter && "isReactWarning" in getter && getter.isReactWarning;
+	if (mayWarn) return element.props.ref;
+	return element.props.ref || element.ref;
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/class-variance-authority@0.7.1/node_modules/class-variance-authority/dist/index.mjs
+/**
+* Copyright 2022 Joe Bell. All rights reserved.
+*
+* This file is licensed to you under the Apache License, Version 2.0
+* (the "License"); you may not use this file except in compliance with the
+* License. You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+* WARRANTIES OR REPRESENTATIONS OF ANY KIND, either express or implied. See the
+* License for the specific language governing permissions and limitations under
+* the License.
+*/ var falsyToString = (value) => typeof value === "boolean" ? `${value}` : value === 0 ? "0" : value;
+var cx = clsx;
+var cva = (base, config) => (props) => {
+	var _config_compoundVariants;
+	if ((config === null || config === void 0 ? void 0 : config.variants) == null) return cx(base, props === null || props === void 0 ? void 0 : props.class, props === null || props === void 0 ? void 0 : props.className);
+	const { variants, defaultVariants } = config;
+	const getVariantClassNames = Object.keys(variants).map((variant) => {
+		const variantProp = props === null || props === void 0 ? void 0 : props[variant];
+		const defaultVariantProp = defaultVariants === null || defaultVariants === void 0 ? void 0 : defaultVariants[variant];
+		if (variantProp === null) return null;
+		const variantKey = falsyToString(variantProp) || falsyToString(defaultVariantProp);
+		return variants[variant][variantKey];
+	});
+	const propsWithoutUndefined = props && Object.entries(props).reduce((acc, param) => {
+		let [key, value] = param;
+		if (value === void 0) return acc;
+		acc[key] = value;
+		return acc;
+	}, {});
+	return cx(base, getVariantClassNames, config === null || config === void 0 ? void 0 : (_config_compoundVariants = config.compoundVariants) === null || _config_compoundVariants === void 0 ? void 0 : _config_compoundVariants.reduce((acc, param) => {
+		let { class: cvClass, className: cvClassName, ...compoundVariantOptions } = param;
+		return Object.entries(compoundVariantOptions).every((param) => {
+			let [key, value] = param;
+			return Array.isArray(value) ? value.includes({
+				...defaultVariants,
+				...propsWithoutUndefined
+			}[key]) : {
+				...defaultVariants,
+				...propsWithoutUndefined
+			}[key] === value;
+		}) ? [
+			...acc,
+			cvClass,
+			cvClassName
+		] : acc;
+	}, []), props === null || props === void 0 ? void 0 : props.class, props === null || props === void 0 ? void 0 : props.className);
+};
+//#endregion
+//#region src/components/ui/button.tsx
+var buttonVariants = cva("inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive", {
+	variants: {
+		variant: {
+			default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
+			destructive: "bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+			outline: "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50",
+			secondary: "bg-secondary text-secondary-foreground shadow-xs hover:bg-secondary/80",
+			ghost: "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+			link: "text-primary underline-offset-4 hover:underline"
+		},
+		size: {
+			default: "h-9 px-4 py-2 has-[>svg]:px-3",
+			sm: "h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5",
+			lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
+			icon: "size-9"
+		}
+	},
+	defaultVariants: {
+		variant: "default",
+		size: "default"
+	}
+});
+function Button({ className, variant, size, asChild = false, ...props }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(asChild ? Slot$1 : "button", {
+		"data-slot": "button",
+		className: cn(buttonVariants({
+			variant,
+			size,
+			className
+		})),
+		...props
+	});
+}
+//#endregion
+//#region src/components/mission/MissionIntroPanel.tsx
+/**
+* The MISSION explainer panel content: a cinematic 16:9 video placeholder
+* followed by the supplied copy and an EXPLORE THE ERECTION button that glides
+* the shared camera UP to the ERECTION timeline.
+*
+* It owns only its own panel content and styling. The MISSION spatial Area
+* (SpatialPages) positions it one viewport to the LEFT of the landing, so this
+* component mounts no canvas, animation loop, timer or WebGL context and never
+* touches the shared aquarium, keeping the swimmers and camera state intact.
+*/
+function MissionIntroPanel() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "relative mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 pb-24 pt-28 md:px-8 md:pt-32",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				"data-ocid": "mission.video_placeholder",
+				role: "img",
+				"aria-label": "The Mission video — coming soon",
+				className: "relative aspect-video w-full overflow-hidden rounded-3xl border border-primary/40 bg-card/70 shadow-2xl backdrop-blur-sm",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					"aria-hidden": "true",
+					className: "absolute inset-0 bg-gradient-to-br from-accent/20 via-card/40 to-background/80"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "relative flex h-full w-full flex-col items-center justify-center gap-4 px-6 text-center",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						"aria-hidden": "true",
+						className: "flex h-16 w-16 items-center justify-center rounded-full border border-primary/50 bg-background/50 text-primary/80 md:h-20 md:w-20",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "h-7 w-7 translate-x-0.5 md:h-9 md:w-9" })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "font-display text-xl font-extrabold uppercase leading-tight tracking-tight text-foreground sm:text-2xl md:text-3xl",
+						children: "THE MISSION — COMING SOON"
+					})]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-col gap-4",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						"data-ocid": "mission.title",
+						className: "font-display text-3xl font-extrabold uppercase leading-none tracking-tight text-foreground sm:text-4xl md:text-5xl",
+						children: "WELCOME TO THE ERECTION."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-col gap-3 font-body text-base leading-relaxed text-foreground/85 md:text-lg",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+								"Some people invest in crypto.",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
+								"Others make questionable promises on the internet."
+							] }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Welcome to JBBJ — where market-cap milestones unlock ridiculous challenges, questionable decisions, and potentially legendary moments." }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "The higher $JBBJ climbs, the harder things get." }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Explore THE ERECTION, discover the challenges, and watch the madness unfold." }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "Everybody has a price." })
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						"data-ocid": "mission.tagline",
+						className: "font-display text-2xl font-extrabold uppercase tracking-tight text-primary sm:text-3xl",
+						children: "HOW HARD R U?"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				type: "button",
+				"data-ocid": "mission.explore_button",
+				onClick: () => goToSection("erection"),
+				className: "h-12 rounded-full px-8 font-body text-sm font-semibold uppercase tracking-[0.16em]",
+				children: "EXPLORE THE ERECTION"
+			}) })
+		]
+	});
+}
+//#endregion
+//#region src/components/ui/skeleton.tsx
+function Skeleton({ className, ...props }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-slot": "skeleton",
+		className: cn("bg-accent animate-pulse rounded-md", className),
+		...props
+	});
+}
+//#endregion
+//#region src/components/profile/ProfileStates.tsx
+var SECTION_IDS = Array.from({ length: 3 }, (_, i) => `profile-skel-${i}`);
+/** Layout-matched loading skeleton for ProfileView. */
+function ProfileSkeleton({ ocid }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		"data-ocid": `${ocid}.loading_state`,
+		"aria-busy": "true",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-col gap-6 sm:flex-row sm:items-end",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-24 w-24 rounded-full bg-foreground/10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-col gap-4",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-3 w-40 bg-foreground/10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-14 w-72 max-w-full bg-foreground/10" })]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "mt-8 h-5 w-full max-w-xl bg-foreground/10" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "mt-12 h-24 w-full bg-foreground/[0.07]" }),
+			SECTION_IDS.map((id) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-10 border-t border-foreground/10 pt-10",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-7 w-52 bg-foreground/10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "mt-5 h-14 w-full bg-foreground/[0.06]" })]
+			}, id))
+		]
+	});
+}
+/** Centered cinematic message used for not-found / missing-profile states. */
+function ProfileMessage({ ocid, eyebrow, title, line, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		"data-ocid": ocid,
+		className: "animate-fade-up mx-auto flex max-w-xl flex-col items-center py-16 text-center",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "label-cine text-muted-foreground",
+				children: eyebrow
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "text-cine-title text-silver-fade mt-6 break-words pb-2 text-5xl md:text-6xl",
+				children: title
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "hairline-divider my-8 w-48" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-base leading-relaxed text-muted-foreground",
+				children: line
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mt-10 flex flex-wrap items-center justify-center gap-3",
+				children
+			})
+		]
+	});
+}
+var profilePrimaryLink = "label-cine inline-flex h-11 items-center justify-center gap-2.5 rounded-sm bg-primary px-6 text-[10px] text-primary-foreground outline-none transition-smooth hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-[0.98]";
+var profileGhostLink = "label-cine inline-flex h-11 items-center justify-center gap-2.5 rounded-sm border border-foreground/20 px-6 text-[10px] text-foreground/80 outline-none transition-smooth hover:border-foreground/50 hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.98]";
+function BackToClimbLink() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+		to: "/",
+		"data-ocid": "profile.home.link",
+		className: profileGhostLink,
+		children: "Back to the climb"
+	});
+}
+//#endregion
+//#region src/components/shared/Avatar.tsx
+var SIZES = {
+	xs: "h-6 w-6 text-[9px]",
+	sm: "h-8 w-8 text-[10px]",
+	md: "h-10 w-10 text-xs",
+	lg: "h-16 w-16 text-base",
+	xl: "h-24 w-24 text-xl"
+};
+/** Circular avatar from an ExternalBlob with an initials fallback. */
+function Avatar({ blob, src, name, size = "md", quiet = false, className }) {
+	const url = src ?? blob?.getDirectURL();
+	const [failedUrl, setFailedUrl] = (0, import_react.useState)(null);
+	const showImage = !!url && failedUrl !== url;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: cn("relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-card font-mono uppercase tracking-wider text-foreground/80", quiet ? "avatar-ring-quiet" : "avatar-ring", SIZES[size], className),
+		children: showImage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+			src: url,
+			alt: name,
+			loading: "lazy",
+			className: "h-full w-full rounded-full object-cover",
+			onError: () => setFailedUrl(url)
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"aria-label": name,
+			children: initialsFor(name)
+		})
+	});
+}
+//#endregion
+//#region src/components/shared/DemoLabel.tsx
+/** Gold "DEMO" chip marking simulated JBBJ / market-cap values. */
+function DemoLabel({ className, title = "Demo value — no real tokens are moved" }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: cn("label-demo", className),
+		title,
+		children: "Demo"
+	});
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/react-icons@5.6.0_react@19.1.5/node_modules/react-icons/lib/iconContext.mjs
+var DefaultContext = {
+	color: void 0,
+	size: void 0,
+	className: void 0,
+	style: void 0,
+	attr: void 0
+};
+var IconContext = import_react.createContext && /*#__PURE__*/ import_react.createContext(DefaultContext);
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/react-icons@5.6.0_react@19.1.5/node_modules/react-icons/lib/iconBase.mjs
+var _excluded = [
+	"attr",
+	"size",
+	"title"
+];
+function _objectWithoutProperties(e, t) {
+	if (null == e) return {};
+	var o, r, i = _objectWithoutPropertiesLoose(e, t);
+	if (Object.getOwnPropertySymbols) {
+		var n = Object.getOwnPropertySymbols(e);
+		for (r = 0; r < n.length; r++) o = n[r], -1 === t.indexOf(o) && {}.propertyIsEnumerable.call(e, o) && (i[o] = e[o]);
+	}
+	return i;
+}
+function _objectWithoutPropertiesLoose(r, e) {
+	if (null == r) return {};
+	var t = {};
+	for (var n in r) if ({}.hasOwnProperty.call(r, n)) {
+		if (-1 !== e.indexOf(n)) continue;
+		t[n] = r[n];
+	}
+	return t;
+}
+function _extends() {
+	return _extends = Object.assign ? Object.assign.bind() : function(n) {
+		for (var e = 1; e < arguments.length; e++) {
+			var t = arguments[e];
+			for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]);
+		}
+		return n;
+	}, _extends.apply(null, arguments);
+}
+function ownKeys(e, r) {
+	var t = Object.keys(e);
+	if (Object.getOwnPropertySymbols) {
+		var o = Object.getOwnPropertySymbols(e);
+		r && (o = o.filter(function(r) {
+			return Object.getOwnPropertyDescriptor(e, r).enumerable;
+		})), t.push.apply(t, o);
+	}
+	return t;
+}
+function _objectSpread(e) {
+	for (var r = 1; r < arguments.length; r++) {
+		var t = null != arguments[r] ? arguments[r] : {};
+		r % 2 ? ownKeys(Object(t), !0).forEach(function(r) {
+			_defineProperty(e, r, t[r]);
+		}) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function(r) {
+			Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
+		});
+	}
+	return e;
+}
+function _defineProperty(e, r, t) {
+	return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
+		value: t,
+		enumerable: !0,
+		configurable: !0,
+		writable: !0
+	}) : e[r] = t, e;
+}
+function _toPropertyKey(t) {
+	var i = _toPrimitive(t, "string");
+	return "symbol" == typeof i ? i : i + "";
+}
+function _toPrimitive(t, r) {
+	if ("object" != typeof t || !t) return t;
+	var e = t[Symbol.toPrimitive];
+	if (void 0 !== e) {
+		var i = e.call(t, r || "default");
+		if ("object" != typeof i) return i;
+		throw new TypeError("@@toPrimitive must return a primitive value.");
+	}
+	return ("string" === r ? String : Number)(t);
+}
+function Tree2Element(tree) {
+	return tree && tree.map((node, i) => /*#__PURE__*/ import_react.createElement(node.tag, _objectSpread({ key: i }, node.attr), Tree2Element(node.child)));
+}
+function GenIcon(data) {
+	return (props) => /*#__PURE__*/ import_react.createElement(IconBase, _extends({ attr: _objectSpread({}, data.attr) }, props), Tree2Element(data.child));
+}
+function IconBase(props) {
+	var elem = (conf) => {
+		var { attr, size, title } = props, svgProps = _objectWithoutProperties(props, _excluded);
+		var computedSize = size || conf.size || "1em";
+		var className;
+		if (conf.className) className = conf.className;
+		if (props.className) className = (className ? className + " " : "") + props.className;
+		return /*#__PURE__*/ import_react.createElement("svg", _extends({
+			stroke: "currentColor",
+			fill: "currentColor",
+			strokeWidth: "0"
+		}, conf.attr, attr, svgProps, {
+			className,
+			style: _objectSpread(_objectSpread({ color: props.color || conf.color }, conf.style), props.style),
+			height: computedSize,
+			width: computedSize,
+			xmlns: "http://www.w3.org/2000/svg"
+		}), title && /*#__PURE__*/ import_react.createElement("title", null, title), props.children);
+	};
+	return IconContext !== void 0 ? /*#__PURE__*/ import_react.createElement(IconContext.Consumer, null, (conf) => elem(conf)) : elem(DefaultContext);
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/react-icons@5.6.0_react@19.1.5/node_modules/react-icons/si/index.mjs
+function SiYoutube(props) {
+	return GenIcon({
+		"tag": "svg",
+		"attr": {
+			"role": "img",
+			"viewBox": "0 0 24 24"
+		},
+		"child": [{
+			"tag": "path",
+			"attr": { "d": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" },
+			"child": []
+		}]
+	})(props);
+}
+function SiX(props) {
+	return GenIcon({
+		"tag": "svg",
+		"attr": {
+			"role": "img",
+			"viewBox": "0 0 24 24"
+		},
+		"child": [{
+			"tag": "path",
+			"attr": { "d": "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" },
+			"child": []
+		}]
+	})(props);
+}
+function SiTiktok(props) {
+	return GenIcon({
+		"tag": "svg",
+		"attr": {
+			"role": "img",
+			"viewBox": "0 0 24 24"
+		},
+		"child": [{
+			"tag": "path",
+			"attr": { "d": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" },
+			"child": []
+		}]
+	})(props);
+}
+function SiInstagram(props) {
+	return GenIcon({
+		"tag": "svg",
+		"attr": {
+			"role": "img",
+			"viewBox": "0 0 24 24"
+		},
+		"child": [{
+			"tag": "path",
+			"attr": { "d": "M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077" },
+			"child": []
+		}]
+	})(props);
+}
+//#endregion
+//#region src/components/shared/SocialLinks.tsx
+var NETWORKS = [
+	{
+		key: "x",
+		label: "X",
+		Icon: SiX,
+		base: "https://x.com/"
+	},
+	{
+		key: "youtube",
+		label: "YouTube",
+		Icon: SiYoutube,
+		base: "https://www.youtube.com/@"
+	},
+	{
+		key: "tiktok",
+		label: "TikTok",
+		Icon: SiTiktok,
+		base: "https://www.tiktok.com/@"
+	},
+	{
+		key: "instagram",
+		label: "Instagram",
+		Icon: SiInstagram,
+		base: "https://www.instagram.com/"
+	}
+];
+/** Accepts a full URL or a bare handle ("@name" / "name"). */
+function socialUrl(base, value) {
+	const trimmed = value.trim();
+	if (/^https?:\/\//i.test(trimmed)) return trimmed;
+	return base + encodeURIComponent(trimmed.replace(/^@/, ""));
+}
+/** Row of outbound social icons; renders nothing when no links are set. */
+function SocialLinks({ className, ocidPrefix = "social", ...links }) {
+	const present = NETWORKS.filter((n) => links[n.key]?.trim());
+	if (present.length === 0) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: cn("flex items-center gap-1", className),
+		children: present.map(({ key, label, Icon, base }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+			href: socialUrl(base, links[key] ?? ""),
+			target: "_blank",
+			rel: "noopener noreferrer",
+			"aria-label": `${label} profile`,
+			"data-ocid": `${ocidPrefix}.${key}.link`,
+			className: "flex h-9 w-9 items-center justify-center rounded-sm text-foreground/60 outline-none transition-smooth hover:-translate-y-0.5 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				className: "h-4 w-4",
+				"aria-hidden": "true"
+			})
+		}) }, key))
+	});
+}
+//#endregion
+//#region src/components/shared/StatusPill.tsx
+var STATUS = {
+	[PledgeStatus.open]: {
+		label: "Open",
+		className: "status-open"
+	},
+	[PledgeStatus.completed]: {
+		label: "Completed",
+		className: "status-completed"
+	},
+	[PledgeStatus.expired]: {
+		label: "Expired",
+		className: "status-expired"
+	}
+};
+function StatusPill({ status, className }) {
+	const s = STATUS[status];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: cn("status-pill", s.className, className),
+		"data-ocid": "pledge.status.pill",
+		children: s.label
+	});
+}
+//#endregion
+//#region src/components/profile/ProfileItemRow.tsx
+/** A single linked row pointing at /challenge/$id. */
+function ProfileItemRow({ ocid, pledgeId, title, meta, status, value }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Link, {
+		to: "/challenge/$id",
+		params: { id: pledgeId.toString() },
+		"data-ocid": ocid,
+		className: "group flex items-center gap-4 border-b border-foreground/10 py-4 outline-none transition-smooth hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring md:px-3",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex min-w-0 flex-1 flex-col gap-1.5",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "truncate text-base text-foreground transition-smooth group-hover:text-line",
+					children: title
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "flex flex-wrap items-center gap-3 text-xs text-muted-foreground",
+					children: [status !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusPill, { status }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "font-mono tracking-wide",
+						children: meta
+					})]
+				})]
+			}),
+			value !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "shrink-0 text-right font-mono text-sm tabular-nums text-foreground/85",
+				children: value
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowUpRight, {
+				"aria-hidden": "true",
+				strokeWidth: 1.25,
+				className: "h-4 w-4 shrink-0 text-muted-foreground transition-smooth group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground"
+			})
+		]
+	}) });
+}
+//#endregion
+//#region src/components/profile/ProfileSection.tsx
+/** Numbered, hairline-separated profile section with an elegant empty state. */
+function ProfileSection({ ocid, index, title, count, aside, emptyTitle, emptyLine, isEmpty, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		"data-ocid": `${ocid}.section`,
+		"aria-labelledby": `${ocid}-title`,
+		className: "animate-fade-up grid gap-6 border-t border-foreground/10 py-10 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-12",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+			className: "flex flex-col gap-3",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "font-mono text-[10px] tracking-[0.3em] text-muted-foreground/70",
+					children: index
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+					id: `${ocid}-title`,
+					className: "font-display text-3xl italic leading-none text-foreground",
+					children: title
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center gap-2",
+					children: [count !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "label-cine text-[10px] text-muted-foreground",
+						children: [
+							count,
+							" ",
+							count === 1 ? "entry" : "entries"
+						]
+					}), aside]
+				})
+			]
+		}), isEmpty ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			"data-ocid": `${ocid}.empty_state`,
+			className: "flex min-h-32 flex-col justify-center gap-2 rounded-sm border border-dashed border-foreground/10 px-6 py-8",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					"aria-hidden": "true",
+					className: "block h-px w-10 bg-foreground/60"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "mt-3 font-display text-xl italic text-foreground/80",
+					children: emptyTitle
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-sm leading-relaxed text-muted-foreground",
+					children: emptyLine
+				})
+			]
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "min-w-0",
+			children
+		})]
+	});
+}
+//#endregion
+//#region src/components/profile/ProfileView.tsx
+function PledgeList({ items, ocid }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "border-t border-foreground/10",
+		children: items.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileItemRow, {
+			ocid: `${ocid}.item.${i + 1}`,
+			pledgeId: p.id,
+			title: p.title,
+			status: p.status,
+			meta: `${formatMcTarget(p.mcTarget)} · ${formatDate(p.createdAt)}`,
+			value: formatJbbj(p.poolTotal, true)
+		}, p.id.toString()))
+	});
+}
+/** Public-facing profile: identity, socials, and the full record of the climb. */
+function ProfileView({ activity, actions, ocid = "profile" }) {
+	const { profile } = activity;
+	const totalContributed = activity.contributions.reduce((sum, c) => sum + c.amount, 0n);
+	const rewarded = activity.completedChallenges.filter((p) => (p.completion?.jbbjEarned ?? 0n) > 0n);
+	const pledgeSections = [
+		{
+			key: "created",
+			title: "Created Pledges",
+			count: activity.createdPledges.length,
+			content: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PledgeList, {
+				items: activity.createdPledges,
+				ocid: `${ocid}.created`
+			}),
+			emptyTitle: "No pledges yet.",
+			emptyLine: "Everybody has a price. This one hasn't named theirs."
+		},
+		{
+			key: "accepted",
+			title: "Accepted Challenges",
+			count: activity.acceptedChallenges.length,
+			content: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PledgeList, {
+				items: activity.acceptedChallenges,
+				ocid: `${ocid}.accepted`
+			}),
+			emptyTitle: "Nothing accepted yet.",
+			emptyLine: "Challenges taken on will be listed here, waiting for proof."
+		},
+		{
+			key: "completed",
+			title: "Completed Challenges",
+			count: activity.completedChallenges.length,
+			content: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PledgeList, {
+				items: activity.completedChallenges,
+				ocid: `${ocid}.completed`
+			}),
+			emptyTitle: "No summits reached.",
+			emptyLine: "HOW HARD R U? Completed challenges are recorded here."
+		}
+	];
+	const stats = [
+		{
+			label: "Pledges",
+			value: activity.createdPledges.length.toString()
+		},
+		{
+			label: "Completed",
+			value: activity.completedChallenges.length.toString()
+		},
+		{
+			label: "Into THE LOAD",
+			value: formatJbbj(totalContributed),
+			demo: true
+		},
+		{
+			label: "Earned",
+			value: formatJbbj(activity.rewardsEarned),
+			demo: true
+		}
+	];
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		"data-ocid": `${ocid}.panel`,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+				className: "animate-fade-up flex flex-col gap-8 md:flex-row md:items-end md:justify-between",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex min-w-0 flex-col gap-6 sm:flex-row sm:items-end",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Avatar, {
+						blob: profile.avatar,
+						name: profile.username,
+						size: "xl"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex min-w-0 flex-col gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "label-cine flex flex-wrap items-center gap-3 text-muted-foreground",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Profile" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									"aria-hidden": "true",
+									children: "·"
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Since ", formatDate(profile.createdAt)] }),
+								profile.isDemo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, { title: "Demo profile" })
+							]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h1", {
+							className: "text-cine-title text-silver-fade break-words pb-2 text-5xl md:text-7xl",
+							children: ["@", profile.username]
+						})]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center gap-3",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SocialLinks, {
+						x: profile.x,
+						youtube: profile.youtube,
+						tiktok: profile.tiktok,
+						instagram: profile.instagram,
+						ocidPrefix: `${ocid}.social`
+					}), actions]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "animate-fade-up mt-8 max-w-2xl whitespace-pre-line break-words text-lg leading-relaxed text-foreground/75",
+				children: profile.bio.trim() || "No bio yet. The climb speaks for itself."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
+				className: "animate-fade-up mt-12 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-foreground/10 bg-foreground/10 md:grid-cols-4",
+				children: stats.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-col gap-2 bg-background/80 p-5",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dt", {
+						className: "label-cine flex items-center gap-2 text-[10px] text-muted-foreground",
+						children: [s.label, s.demo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
+						className: "font-mono text-2xl tabular-nums text-foreground",
+						children: s.value
+					})]
+				}, s.label))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "mt-16",
+				children: [
+					pledgeSections.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSection, {
+						ocid: `${ocid}.${s.key}`,
+						index: String(i + 1).padStart(2, "0"),
+						title: s.title,
+						count: s.count,
+						emptyTitle: s.emptyTitle,
+						emptyLine: s.emptyLine,
+						isEmpty: s.count === 0,
+						children: s.content
+					}, s.key)),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSection, {
+						ocid: `${ocid}.contributions`,
+						index: "04",
+						title: "Contributions to THE LOAD",
+						count: activity.contributions.length,
+						aside: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {}),
+						emptyTitle: "THE LOAD awaits.",
+						emptyLine: "JBBJ added to challenges will be recorded here.",
+						isEmpty: activity.contributions.length === 0,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+							className: "border-t border-foreground/10",
+							children: activity.contributions.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileItemRow, {
+								ocid: `${ocid}.contributions.item.${i + 1}`,
+								pledgeId: c.pledgeId,
+								title: c.pledgeTitle,
+								meta: formatDate(c.timestamp),
+								value: `+${formatJbbj(c.amount, true)}`
+							}, c.id.toString()))
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSection, {
+						ocid: `${ocid}.rewards`,
+						index: "05",
+						title: "JBBJ Rewards earned",
+						aside: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {}),
+						emptyTitle: "No rewards claimed.",
+						emptyLine: "Complete a challenge to take home its LOAD. Demo values only.",
+						isEmpty: activity.rewardsEarned === 0n,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-col gap-6",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "glass-panel flex flex-wrap items-end justify-between gap-4 rounded-sm p-6",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex flex-col gap-2",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "label-cine text-[10px] text-muted-foreground",
+										children: "Total earned"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										"data-ocid": `${ocid}.rewards.total`,
+										className: "font-mono text-4xl tabular-nums text-star md:text-5xl",
+										children: [formatJbbj(activity.rewardsEarned), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "ml-3 text-sm tracking-widest text-muted-foreground",
+											children: "JBBJ"
+										})]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {})]
+							}), rewarded.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+								className: "border-t border-foreground/10",
+								children: rewarded.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileItemRow, {
+									ocid: `${ocid}.rewards.item.${i + 1}`,
+									pledgeId: p.id,
+									title: p.title,
+									meta: p.completion ? `Completed ${formatDate(p.completion.completedAt)}` : "Completed",
+									value: formatJbbj(p.completion?.jbbjEarned ?? 0n, true)
+								}, p.id.toString()))
+							})]
+						})
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/shared/SignInPrompt.tsx
+/** Inline sign-in call to action used inside gated dialogs and pages. */
+function SignInPrompt({ message = "Sign in with Internet Identity to take part.", ocid = "signin_prompt" }) {
+	const { login, isInitializing, isLoggingIn, isLoginError, loginError } = useInternetIdentity();
+	const failed = isLoginError && !isLoggingIn;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "flex flex-col items-center gap-5 py-4 text-center",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-sm leading-relaxed text-muted-foreground",
+				children: message
+			}),
+			failed && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				role: "alert",
+				"data-ocid": `${ocid}.error_state`,
+				className: "max-w-sm rounded-sm border border-destructive/40 px-4 py-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "font-body text-sm leading-snug text-foreground",
+					children: "Sign-in didn't complete. Please try again."
+				}), loginError?.message && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "mt-1 break-words font-body text-xs leading-snug text-muted-foreground",
+					children: loginError.message
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				onClick: () => login(),
+				"aria-busy": isLoggingIn,
+				disabled: isInitializing || isLoggingIn,
+				"data-ocid": `${ocid}.primary_button`,
+				className: "label-cine flex h-11 items-center gap-2.5 rounded-sm bg-primary px-6 text-[10px] text-primary-foreground outline-none transition-smooth hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.98] disabled:opacity-50",
+				children: [isLoggingIn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
+					className: "h-3.5 w-3.5 animate-spin",
+					strokeWidth: 1.5
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, {
+					className: "h-3.5 w-3.5",
+					strokeWidth: 1.5
+				}), isLoggingIn ? "Signing in…" : failed ? "Try again" : "Sign in"]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/shared/SubPage.tsx
+/**
+* Scrollable cinematic shell for sub-pages. The Layout root is a fixed
+* h-dvh viewport, so sub-pages own their own scroll container.
+*/
+function SubPage({ children, ocid, className }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		"data-ocid": `${ocid}.page`,
+		className: "relative h-full overflow-y-auto overscroll-contain bg-ascension",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				"aria-hidden": "true",
+				className: "pointer-events-none fixed inset-0 bg-vignette"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				"aria-hidden": "true",
+				className: "fog-layer pointer-events-none fixed -left-1/4 top-[8vh] h-[40vh] w-[90vw] opacity-60"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: cn("relative mx-auto w-full max-w-6xl px-5 pb-24 pt-28 md:px-8 md:pt-32", className),
+				children
+			})
+		]
+	});
+}
+function SubPageHeading({ eyebrow, title, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
+		className: "animate-fade-up",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "label-cine flex flex-wrap items-center gap-3 text-muted-foreground",
+				children: eyebrow
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "text-cine-title text-silver-fade mt-5 break-words pb-2 text-5xl md:text-7xl",
+				children: title
+			}),
+			children
+		]
+	});
+}
+//#endregion
+//#region src/pages/Profile.tsx
+/** Profile body (sign-in prompt, profile view, edit link) without a page shell. */
+function ProfileContent() {
+	const { isAuthenticated, isInitializing } = useInternetIdentity();
+	const { data: profile, isLoading, isFetched } = useCallerProfile();
+	const activity = useProfileActivity(profile?.username ?? "");
+	let content;
+	if (!isAuthenticated && !isInitializing) content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileMessage, {
+		ocid: "profile.signin_state",
+		eyebrow: "Profile",
+		title: "Your altitude awaits.",
+		line: "Sign in to see your pledges, challenges and everything you've added to THE LOAD.",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInPrompt, {
+			message: "Internet Identity keeps your record yours.",
+			ocid: "profile.signin"
+		})
+	});
+	else if (isInitializing || isLoading || !isFetched) content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSkeleton, { ocid: "profile" });
+	else if (!profile) content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileMessage, {
+		ocid: "profile.empty_state",
+		eyebrow: "Profile",
+		title: "No name yet.",
+		line: "Claim a username, add a face and your channels. Then the climb begins.",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+			to: "/profile/edit",
+			"data-ocid": "profile.setup.primary_button",
+			className: profilePrimaryLink,
+			children: "Set up profile"
+		})
+	});
+	else if (activity.isLoading || !activity.data) content = activity.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileMessage, {
+		ocid: "profile.error_state",
+		eyebrow: "Profile",
+		title: "Lost the signal.",
+		line: "We couldn't load your record. Try again in a moment.",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			onClick: () => void activity.refetch(),
+			"data-ocid": "profile.retry_button",
+			className: profileGhostLink,
+			children: "Try again"
+		})
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSkeleton, { ocid: "profile" });
+	else content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileView, {
+		activity: activity.data,
+		ocid: "profile",
+		actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Link, {
+			to: "/profile/edit",
+			"data-ocid": "profile.edit_button",
+			className: profileGhostLink,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PenLine, {
+				className: "h-3.5 w-3.5",
+				strokeWidth: 1.5
+			}), "Edit profile"]
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: content });
+}
+//#endregion
+//#region src/components/ascension/SpatialPages.tsx
+/**
+* Wraps a plane of content so it rides the shared vertical camera: it is drawn
+* (anchor - cameraY) * viewportHeight * factor px from home using the CSS
+* `translate` property, leaving `transform` to the horizontal scene offset.
+*/
+function CameraPlane({ factor, anchor, className, children }) {
+	const ref = (0, import_react.useRef)(null);
+	useCameraOffset(ref, factor, anchor);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref,
+		className: cn("pointer-events-none will-change-[translate]", className),
+		children
+	});
+}
+var SCROLL_KEYS = /* @__PURE__ */ new Set([
+	"ArrowUp",
+	"ArrowDown",
+	"PageUp",
+	"PageDown",
+	"Home",
+	"End",
+	"d",
+	"D"
+]);
+/** Keys that steer or boost the racer (mirrors the race input map). */
+var RACE_KEYS = /* @__PURE__ */ new Set([
+	"w",
+	"W",
+	"a",
+	"A",
+	"s",
+	"S",
+	"d",
+	"D",
+	"ArrowUp",
+	"ArrowDown",
+	"ArrowLeft",
+	"ArrowRight",
+	"Shift"
+]);
+function isEditableTarget(target) {
+	if (!(target instanceof HTMLElement)) return false;
+	const tag = target.tagName;
+	return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}
+/**
+* Wheel, touch and scroll keys reach the controller only where they mean
+* something: on JBBJ they drive the shared vertical camera between the title
+* and the information section, and on ERECTION they drive the MC scroll
+* progress once the camera has ARRIVED in the upper slot. MISSION (the race
+* loop owns its camera, and nothing scrolls into the course before the race
+* starts) and the PROFILE overlay (native scrolling) cut them off. Middle-click
+* autoscroll only ever drives the ERECTION progress. Race keys only steer
+* while MISSION is the active section. It registers its window listeners before
+* the controller and race input do (call it first in the page), so
+* stopImmediatePropagation cuts them off while native scrolling of the areas
+* below keeps working.
+*/
+function useSpatialScrollGate() {
+	(0, import_react.useEffect)(() => {
+		const progressBlocked = () => useSpatialNavStore.getState().section !== "erection" || !isCameraAt(CAMERA_ANCHORS.upper);
+		const blocked = () => useSpatialNavStore.getState().section !== "jbbj" && progressBlocked();
+		const takeOverTravel = () => {
+			if (useSpatialNavStore.getState().section !== "erection") return;
+			if (isCameraAt(CAMERA_ANCHORS.upper)) return;
+			if (isCameraTravelling()) interruptCamera();
+			else goToCameraTarget(CAMERA_ANCHORS.upper);
+		};
+		const stop = (e) => {
+			if (!blocked()) return;
+			takeOverTravel();
+			e.stopImmediatePropagation();
+		};
+		const stopKey = (e) => {
+			if (!blocked() || !SCROLL_KEYS.has(e.key)) return;
+			takeOverTravel();
+			e.stopImmediatePropagation();
+		};
+		const stopRaceKey = (e) => {
+			if (useSpatialNavStore.getState().section !== "mission" && isRaceActive(useRaceStore.getState().status) && RACE_KEYS.has(e.key) && !isEditableTarget(e.target)) e.stopImmediatePropagation();
+		};
+		const stopMiddle = (e) => {
+			if (e.button === 1 && progressBlocked()) e.stopImmediatePropagation();
+		};
+		window.addEventListener("keydown", stopRaceKey, { capture: true });
+		window.addEventListener("pointerdown", stopMiddle, { capture: true });
+		window.addEventListener("wheel", stop);
+		window.addEventListener("touchstart", stop);
+		window.addEventListener("touchmove", stop);
+		window.addEventListener("keydown", stopKey);
+		return () => {
+			window.removeEventListener("keydown", stopRaceKey, { capture: true });
+			window.removeEventListener("pointerdown", stopMiddle, { capture: true });
+			window.removeEventListener("wheel", stop);
+			window.removeEventListener("touchstart", stop);
+			window.removeEventListener("touchmove", stop);
+			window.removeEventListener("keydown", stopKey);
+		};
+	}, []);
+}
+/** Scroll position (camera target) last left on each main tab. */
+var savedScroll = {
+	mission: 0,
+	jbbj: 0,
+	erection: 0
+};
+/**
+* Per-tab scroll memory on the single scroll controller. Leaving a tab stores
+* the camera target; midway through the crossfade the incoming tab's position
+* is written (progress and target together, no new scroll state). While a race
+* runs it owns the camera, so nothing is saved or restored, and held race keys
+* are released when MISSION is left.
+*/
+function useTabScrollMemory() {
+	(0, import_react.useEffect)(() => {
+		let prev = useSpatialNavStore.getState().mainSection;
+		let timer = 0;
+		const unsubscribe = useSpatialNavStore.subscribe((state) => {
+			const next = state.mainSection;
+			if (next === prev) return;
+			const from = prev;
+			prev = next;
+			if (from === "mission") useRaceStore.getState().resetInput();
+			const ownsMission = (tab) => tab === "mission" && useRaceStore.getState().status !== "idle";
+			if (!ownsMission(from) && timer === 0) savedScroll[from] = useAscensionStore.getState().target;
+			window.clearTimeout(timer);
+			timer = window.setTimeout(() => {
+				timer = 0;
+				if (ownsMission(next)) return;
+				const value = savedScroll[next];
+				useAscensionStore.getState().advance(value, value, 0, 0, 0);
+			}, 200);
+		});
+		return () => {
+			unsubscribe();
+			window.clearTimeout(timer);
+		};
+	}, []);
+}
+/** One viewport-wide area that scrolls internally and isolates its own input. */
+function Area({ id, left, active, label, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+		"aria-label": label,
+		inert: !active,
+		"data-testid": `spatial-${id}`,
+		"data-ocid": `${id}.page`,
+		"data-active": active,
+		onWheel: (e) => e.stopPropagation(),
+		onTouchMove: (e) => e.stopPropagation(),
+		className: "absolute inset-y-0 w-full touch-pan-y overflow-y-auto overscroll-contain bg-background/70",
+		style: {
+			left: `${left}%`,
+			pointerEvents: active ? "auto" : "none"
+		},
+		children
+	});
+}
+/**
+* MISSION tab interface: the compact intro control (top-right, clear of the
+* HUD). The racing game is disabled, so no RACE NOW entry or racing control is
+* rendered here. Transparent and pointer-transparent except its controls.
+*/
+function MissionArea() {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const active = useSpatialNavStore((s) => s.mainSection === "mission");
+	const interactive = useSpatialNavStore((s) => s.section === "mission");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(TabFade, {
+		active,
+		interactive,
+		"aria-label": "Mission race",
+		"data-testid": "spatial-mission-race",
+		"data-ocid": "mission.race.page",
+		className: "pointer-events-none absolute inset-0",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "absolute right-3 top-[4.25rem] flex justify-end md:right-6 md:top-[4.75rem]",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				"data-ocid": "mission.intro_toggle",
+				"aria-expanded": open,
+				"aria-controls": "mission-intro-panel",
+				onClick: () => setOpen((v) => !v),
+				className: "pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full border border-primary/40 bg-card/80 px-4 font-display text-xs uppercase tracking-[0.2em] text-primary shadow-2xl backdrop-blur-xl transition-transform hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+				children: ["About the mission", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(open ? ChevronUp : ChevronDown, {
+					className: "h-4 w-4",
+					"aria-hidden": "true"
+				})]
+			})
+		}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "mission-intro-panel",
+			"data-ocid": "mission.intro_panel",
+			onWheel: (e) => e.stopPropagation(),
+			onTouchMove: (e) => e.stopPropagation(),
+			className: "pointer-events-auto absolute right-3 top-[10.5rem] max-h-[calc(100dvh-13rem)] w-[max(13.5rem,calc(100%-11rem))] touch-pan-y overflow-y-auto overscroll-contain rounded-3xl border border-primary/40 bg-card/90 px-5 pb-6 pt-4 text-foreground shadow-2xl backdrop-blur-xl md:right-6 md:top-[8.25rem] md:max-h-[calc(100dvh-10.5rem)] md:w-[22rem]",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "font-body text-[11px] font-semibold uppercase tracking-[0.18em] text-primary",
+				children: "JBBJ: The Erection"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "pt-2",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MissionBody, {})
+			})]
+		})]
+	});
+}
+/**
+* The MISSION explainer panel one viewport to the LEFT and the PROFILE overlay
+* one viewport to the RIGHT of the landing. They ride one wrapper at the hero
+* depth, so the shared scene spring pans left for MISSION and right for PROFILE
+* and brings the matching panel exactly into view.
+*/
+function SpatialPages() {
+	const section = useSpatialNavStore((s) => s.section);
+	const shiftRef = (0, import_react.useRef)(null);
+	useSceneOffset(shiftRef, SCENE_DEPTH.hero);
+	useTabScrollMemory();
+	const profileSeen = (0, import_react.useRef)(false);
+	if (section === "profile") profileSeen.current = true;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		"data-testid": "spatial-pages",
+		"data-ocid": "spatial.section",
+		"data-section": section,
+		className: "pointer-events-none fixed inset-0 z-30 overflow-clip",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			ref: shiftRef,
+			className: "pointer-events-none absolute inset-0 will-change-transform",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CameraPlane, {
+					anchor: CAMERA_ANCHORS.upper,
+					factor: CAMERA_PARALLAX.plane,
+					className: "absolute inset-0",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MissionArea, {})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CameraPlane, {
+					anchor: CAMERA_ANCHORS.info,
+					factor: CAMERA_PARALLAX.center,
+					className: "absolute inset-0 overflow-hidden",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JbbjInfoSection, {})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Area, {
+					id: "mission",
+					left: -100,
+					active: section === "mission",
+					label: "Mission",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MissionIntroPanel, {})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Area, {
+					id: "profile",
+					left: 100,
+					active: section === "profile",
+					label: "Player profile",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "relative mx-auto w-full max-w-6xl px-5 pb-24 pt-28 md:px-8 md:pt-32",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							"data-ocid": "profile.heading",
+							className: "font-display text-sm uppercase tracking-[0.3em] text-primary",
+							children: "PLAYER PROFILE"
+						}), profileSeen.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileContent, {})]
+					})
+				})
+			]
+		})
+	});
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-context@1.1.3_@types+react@19.1.17_react@19.1.5/node_modules/@radix-ui/react-context/dist/index.mjs
+function createContextScope(scopeName, createContextScopeDeps = []) {
+	let defaultContexts = [];
+	function createContext3(rootComponentName, defaultContext) {
+		const BaseContext = import_react.createContext(defaultContext);
+		BaseContext.displayName = rootComponentName + "Context";
+		const index = defaultContexts.length;
+		defaultContexts = [...defaultContexts, defaultContext];
+		const Provider = (props) => {
+			const { scope, children, ...context } = props;
+			const Context = scope?.[scopeName]?.[index] || BaseContext;
+			const value = import_react.useMemo(() => context, Object.values(context));
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Context.Provider, {
+				value,
+				children
+			});
+		};
+		Provider.displayName = rootComponentName + "Provider";
+		function useContext2(consumerName, scope) {
+			const Context = scope?.[scopeName]?.[index] || BaseContext;
+			const context = import_react.useContext(Context);
+			if (context) return context;
+			if (defaultContext !== void 0) return defaultContext;
+			throw new Error(`\`${consumerName}\` must be used within \`${rootComponentName}\``);
+		}
+		return [Provider, useContext2];
+	}
+	const createScope = () => {
+		const scopeContexts = defaultContexts.map((defaultContext) => {
+			return import_react.createContext(defaultContext);
+		});
+		return function useScope(scope) {
+			const contexts = scope?.[scopeName] || scopeContexts;
+			return import_react.useMemo(() => ({ [`__scope${scopeName}`]: {
+				...scope,
+				[scopeName]: contexts
+			} }), [scope, contexts]);
+		};
+	};
+	createScope.scopeName = scopeName;
+	return [createContext3, composeContextScopes(createScope, ...createContextScopeDeps)];
+}
+function composeContextScopes(...scopes) {
+	const baseScope = scopes[0];
+	if (scopes.length === 1) return baseScope;
+	const createScope = () => {
+		const scopeHooks = scopes.map((createScope2) => ({
+			useScope: createScope2(),
+			scopeName: createScope2.scopeName
+		}));
+		return function useComposedScopes(overrideScopes) {
+			const nextScopes = scopeHooks.reduce((nextScopes2, { useScope, scopeName }) => {
+				const currentScope = useScope(overrideScopes)[`__scope${scopeName}`];
+				return {
+					...nextScopes2,
+					...currentScope
+				};
+			}, {});
+			return import_react.useMemo(() => ({ [`__scope${baseScope.scopeName}`]: nextScopes }), [nextScopes]);
+		};
+	};
+	createScope.scopeName = baseScope.scopeName;
+	return createScope;
+}
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-primitive@2.1.4_@types+react-dom@19.1.11_@types+react@19.1.17__@types+r_de8c80ca3f5e88f6f5c9b47d921af618/node_modules/@radix-ui/react-primitive/dist/index.mjs
+var Primitive = [
+	"a",
+	"button",
+	"div",
+	"form",
+	"h2",
+	"h3",
+	"img",
+	"input",
+	"label",
+	"li",
+	"nav",
+	"ol",
+	"p",
+	"select",
+	"span",
+	"svg",
+	"ul"
+].reduce((primitive, node) => {
+	const Slot = /* @__PURE__ */ createSlot(`Primitive.${node}`);
+	const Node = import_react.forwardRef((props, forwardedRef) => {
+		const { asChild, ...primitiveProps } = props;
+		const Comp = asChild ? Slot : node;
+		if (typeof window !== "undefined") window[Symbol.for("radix-ui")] = true;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Comp, {
+			...primitiveProps,
+			ref: forwardedRef
+		});
+	});
+	Node.displayName = `Primitive.${node}`;
+	return {
+		...primitive,
+		[node]: Node
+	};
+}, {});
+//#endregion
+//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/@radix-ui+react-progress@1.1.8_@types+react-dom@19.1.11_@types+react@19.1.17__@types+re_83c1f4913f7483e9396af9c2f3833cc9/node_modules/@radix-ui/react-progress/dist/index.mjs
+var PROGRESS_NAME = "Progress";
+var DEFAULT_MAX = 100;
+var [createProgressContext, createProgressScope] = createContextScope(PROGRESS_NAME);
+var [ProgressProvider, useProgressContext] = createProgressContext(PROGRESS_NAME);
+var Progress$1 = import_react.forwardRef((props, forwardedRef) => {
+	const { __scopeProgress, value: valueProp = null, max: maxProp, getValueLabel = defaultGetValueLabel, ...progressProps } = props;
+	if ((maxProp || maxProp === 0) && !isValidMaxNumber(maxProp)) console.error(getInvalidMaxError(`${maxProp}`, "Progress"));
+	const max = isValidMaxNumber(maxProp) ? maxProp : DEFAULT_MAX;
+	if (valueProp !== null && !isValidValueNumber(valueProp, max)) console.error(getInvalidValueError(`${valueProp}`, "Progress"));
+	const value = isValidValueNumber(valueProp, max) ? valueProp : null;
+	const valueLabel = isNumber(value) ? getValueLabel(value, max) : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressProvider, {
+		scope: __scopeProgress,
+		value,
+		max,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Primitive.div, {
+			"aria-valuemax": max,
+			"aria-valuemin": 0,
+			"aria-valuenow": isNumber(value) ? value : void 0,
+			"aria-valuetext": valueLabel,
+			role: "progressbar",
+			"data-state": getProgressState(value, max),
+			"data-value": value ?? void 0,
+			"data-max": max,
+			...progressProps,
+			ref: forwardedRef
+		})
+	});
+});
+Progress$1.displayName = PROGRESS_NAME;
+var INDICATOR_NAME$2 = "ProgressIndicator";
+var ProgressIndicator = import_react.forwardRef((props, forwardedRef) => {
+	const { __scopeProgress, ...indicatorProps } = props;
+	const context = useProgressContext(INDICATOR_NAME$2, __scopeProgress);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Primitive.div, {
+		"data-state": getProgressState(context.value, context.max),
+		"data-value": context.value ?? void 0,
+		"data-max": context.max,
+		...indicatorProps,
+		ref: forwardedRef
+	});
+});
+ProgressIndicator.displayName = INDICATOR_NAME$2;
+function defaultGetValueLabel(value, max) {
+	return `${Math.round(value / max * 100)}%`;
+}
+function getProgressState(value, maxValue) {
+	return value == null ? "indeterminate" : value === maxValue ? "complete" : "loading";
+}
+function isNumber(value) {
+	return typeof value === "number";
+}
+function isValidMaxNumber(max) {
+	return isNumber(max) && !isNaN(max) && max > 0;
+}
+function isValidValueNumber(value, max) {
+	return isNumber(value) && !isNaN(value) && value <= max && value >= 0;
+}
+function getInvalidMaxError(propValue, componentName) {
+	return `Invalid prop \`max\` of value \`${propValue}\` supplied to \`${componentName}\`. Only numbers greater than 0 are valid max values. Defaulting to \`${DEFAULT_MAX}\`.`;
+}
+function getInvalidValueError(propValue, componentName) {
+	return `Invalid prop \`value\` of value \`${propValue}\` supplied to \`${componentName}\`. The \`value\` prop must be:
+  - a positive number
+  - less than the value passed to \`max\` (or ${DEFAULT_MAX} if no \`max\` prop is set)
+  - \`null\` or \`undefined\` if the progress is indeterminate.
+
+Defaulting to \`null\`.`;
+}
+var Root$3 = Progress$1;
+var Indicator = ProgressIndicator;
+//#endregion
+//#region src/components/ui/progress.tsx
+function Progress({ className, value, ...props }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Root$3, {
+		"data-slot": "progress",
+		className: cn("bg-primary/20 relative h-2 w-full overflow-hidden rounded-full", className),
+		...props,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Indicator, {
+			"data-slot": "progress-indicator",
+			className: "bg-primary h-full w-full flex-1 transition-all",
+			style: { transform: `translateX(-${100 - (value || 0)}%)` }
+		})
+	});
+}
+//#endregion
 //#region src/components/challenge/CompleteDialog.tsx
 var MAX_BYTES$1 = 104857600;
 /** Marks a pledge complete with uploaded image/video proof, link and note. */
@@ -59396,122 +66677,6 @@ function CompleteDialog({ open, onOpenChange, pledgeId, pledgeTitle, proofRequir
 	});
 }
 //#endregion
-//#region src/components/shared/DemoLabel.tsx
-/** Gold "DEMO" chip marking simulated JBBJ / market-cap values. */
-function DemoLabel({ className, title = "Demo value — no real tokens are moved" }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: cn("label-demo", className),
-		title,
-		children: "Demo"
-	});
-}
-//#endregion
-//#region src/lib/format.ts
-/** Shared formatters for JBBJ amounts, market caps and nanosecond timestamps. */
-var NS_PER_MS = 1000000n;
-/** Convert a backend nanosecond timestamp into a JS Date (null when invalid). */
-function timestampToDate(timestamp) {
-	const date = new Date(Number(timestamp / NS_PER_MS));
-	return Number.isNaN(date.getTime()) ? null : date;
-}
-/** Convert a JS Date into a backend nanosecond timestamp. */
-function dateToTimestamp(date) {
-	return BigInt(date.getTime()) * NS_PER_MS;
-}
-var intFormatter = new Intl.NumberFormat("en-US");
-/** 184000n -> "184,000" (or "184,000 JBBJ" with unit). */
-function formatJbbj(amount, withUnit = false) {
-	const value = intFormatter.format(amount);
-	return withUnit ? `${value} JBBJ` : value;
-}
-var compactUsd = new Intl.NumberFormat("en-US", {
-	style: "currency",
-	currency: "USD",
-	notation: "compact",
-	maximumFractionDigits: 1
-});
-/** 2400000n -> "$2.4M". */
-function formatMarketCap$1(value) {
-	return compactUsd.format(Number(value));
-}
-/** Market-cap target label; `undefined` means the pledge triggers immediately. */
-function formatMcTarget(target) {
-	return target === void 0 ? "Immediate" : formatMarketCap$1(target);
-}
-/** Break the time until `deadline` (ns) into countdown parts. */
-function getCountdown(deadline, nowMs = Date.now()) {
-	const target = timestampToDate(deadline)?.getTime() ?? nowMs;
-	const totalMs = Math.max(0, target - nowMs);
-	const totalSec = Math.floor(totalMs / 1e3);
-	return {
-		days: Math.floor(totalSec / 86400),
-		hours: Math.floor(totalSec % 86400 / 3600),
-		minutes: Math.floor(totalSec % 3600 / 60),
-		seconds: totalSec % 60,
-		totalMs,
-		expired: totalMs === 0
-	};
-}
-function pad2(value) {
-	return value.toString().padStart(2, "0");
-}
-/** "04d 11h 32m 08s" */
-function formatCountdown(c) {
-	return `${pad2(c.days)}d ${pad2(c.hours)}h ${pad2(c.minutes)}m ${pad2(c.seconds)}s`;
-}
-/** "Oct 21, 2026 · 18:00" */
-function formatDeadline(deadline) {
-	const date = timestampToDate(deadline);
-	if (!date) return "—";
-	return `${date.toLocaleDateString("en-US", {
-		month: "short",
-		day: "numeric",
-		year: "numeric"
-	})} · ${date.toLocaleTimeString("en-US", {
-		hour: "2-digit",
-		minute: "2-digit",
-		hour12: false
-	})}`;
-}
-/** "Oct 21, 2026" */
-function formatDate(timestamp) {
-	const date = timestampToDate(timestamp);
-	if (!date) return "—";
-	return date.toLocaleDateString("en-US", {
-		month: "short",
-		day: "numeric",
-		year: "numeric"
-	});
-}
-/** "10:42:08 AM" — used on activity rails. */
-function formatClockTime(timestamp) {
-	const date = timestampToDate(timestamp);
-	if (!date) return "—";
-	return date.toLocaleTimeString("en-US", {
-		hour: "numeric",
-		minute: "2-digit",
-		second: "2-digit"
-	});
-}
-var relative = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
-/** "3 minutes ago", "in 2 days" */
-function formatRelativeTime(timestamp, nowMs = Date.now()) {
-	const date = timestampToDate(timestamp);
-	if (!date) return "—";
-	const diffSec = Math.round((date.getTime() - nowMs) / 1e3);
-	const abs = Math.abs(diffSec);
-	if (abs < 60) return relative.format(diffSec, "second");
-	if (abs < 3600) return relative.format(Math.round(diffSec / 60), "minute");
-	if (abs < 86400) return relative.format(Math.round(diffSec / 3600), "hour");
-	if (abs < 2592e3) return relative.format(Math.round(diffSec / 86400), "day");
-	return formatDate(timestamp);
-}
-/** Initials for avatar fallbacks: "night_rider" -> "NR". */
-function initialsFor(name) {
-	const parts = name.replace(/^@/, "").split(/[\s._-]+/).filter(Boolean);
-	return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase() || "?";
-}
-//#endregion
 //#region src/components/challenge/ContributeDialog.tsx
 var PRESETS = [
 	1000n,
@@ -59641,43 +66806,6 @@ function ContributeDialog({ open, onOpenChange, pledgeId, pledgeTitle, poolTotal
 				})
 			]
 		})
-	});
-}
-//#endregion
-//#region src/components/shared/Avatar.tsx
-var SIZES = {
-	xs: "h-6 w-6 text-[9px]",
-	sm: "h-8 w-8 text-[10px]",
-	md: "h-10 w-10 text-xs",
-	lg: "h-16 w-16 text-base",
-	xl: "h-24 w-24 text-xl"
-};
-/** Circular avatar from an ExternalBlob with an initials fallback. */
-function Avatar({ blob, src, name, size = "md", quiet = false, className }) {
-	const url = src ?? blob?.getDirectURL();
-	const [failedUrl, setFailedUrl] = (0, import_react.useState)(null);
-	const showImage = !!url && failedUrl !== url;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: cn("relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-card font-mono uppercase tracking-wider text-foreground/80", quiet ? "avatar-ring-quiet" : "avatar-ring", SIZES[size], className),
-		children: showImage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-			src: url,
-			alt: name,
-			loading: "lazy",
-			className: "h-full w-full rounded-full object-cover",
-			onError: () => setFailedUrl(url)
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			"aria-label": name,
-			children: initialsFor(name)
-		})
-	});
-}
-//#endregion
-//#region src/components/ui/skeleton.tsx
-function Skeleton({ className, ...props }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-slot": "skeleton",
-		className: cn("bg-accent animate-pulse rounded-md", className),
-		...props
 	});
 }
 //#endregion
@@ -59851,41 +66979,6 @@ function useDeleteChatMessage(channelId) {
 			} : prev);
 		}
 	});
-}
-//#endregion
-//#region src/hooks/useIsAdmin.ts
-/** Principal text of the signed-in caller, or null when anonymous. */
-function useCallerPrincipal() {
-	const { identity, isAuthenticated } = useInternetIdentity();
-	return isAuthenticated ? identity?.getPrincipal().toText() ?? null : null;
-}
-var adminQueryKeys = { isAdmin: (principal) => ["isAdmin", principal] };
-/** True only when the backend confirms the caller is an admin. */
-function useIsAdmin() {
-	const { actor, isFetching } = useActor(createActor);
-	const principal = useCallerPrincipal();
-	const query = useQuery({
-		queryKey: adminQueryKeys.isAdmin(principal),
-		queryFn: async () => {
-			if (!actor) return false;
-			try {
-				return await actor.isCallerAdmin();
-			} catch {
-				await actor._initialize_access_control();
-				return await actor.isCallerAdmin();
-			}
-		},
-		enabled: !!actor && !isFetching && !!principal,
-		staleTime: 6e4,
-		retry: 1,
-		retryDelay: 1500
-	});
-	return {
-		...query,
-		isAdmin: query.data === true,
-		/** Still resolving (signed in, but no answer yet). */
-		isPending: !!principal && query.data === void 0 && !query.isError
-	};
 }
 //#endregion
 //#region src/components/chat/ChatPanel.tsx
@@ -60306,715 +67399,6 @@ function ChatPanel({ channelId, compact = false, className }) {
 	});
 }
 //#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/react-icons@5.6.0_react@19.1.5/node_modules/react-icons/lib/iconContext.mjs
-var DefaultContext = {
-	color: void 0,
-	size: void 0,
-	className: void 0,
-	style: void 0,
-	attr: void 0
-};
-var IconContext = import_react.createContext && /*#__PURE__*/ import_react.createContext(DefaultContext);
-//#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/react-icons@5.6.0_react@19.1.5/node_modules/react-icons/lib/iconBase.mjs
-var _excluded = [
-	"attr",
-	"size",
-	"title"
-];
-function _objectWithoutProperties(e, t) {
-	if (null == e) return {};
-	var o, r, i = _objectWithoutPropertiesLoose(e, t);
-	if (Object.getOwnPropertySymbols) {
-		var n = Object.getOwnPropertySymbols(e);
-		for (r = 0; r < n.length; r++) o = n[r], -1 === t.indexOf(o) && {}.propertyIsEnumerable.call(e, o) && (i[o] = e[o]);
-	}
-	return i;
-}
-function _objectWithoutPropertiesLoose(r, e) {
-	if (null == r) return {};
-	var t = {};
-	for (var n in r) if ({}.hasOwnProperty.call(r, n)) {
-		if (-1 !== e.indexOf(n)) continue;
-		t[n] = r[n];
-	}
-	return t;
-}
-function _extends() {
-	return _extends = Object.assign ? Object.assign.bind() : function(n) {
-		for (var e = 1; e < arguments.length; e++) {
-			var t = arguments[e];
-			for (var r in t) ({}).hasOwnProperty.call(t, r) && (n[r] = t[r]);
-		}
-		return n;
-	}, _extends.apply(null, arguments);
-}
-function ownKeys(e, r) {
-	var t = Object.keys(e);
-	if (Object.getOwnPropertySymbols) {
-		var o = Object.getOwnPropertySymbols(e);
-		r && (o = o.filter(function(r) {
-			return Object.getOwnPropertyDescriptor(e, r).enumerable;
-		})), t.push.apply(t, o);
-	}
-	return t;
-}
-function _objectSpread(e) {
-	for (var r = 1; r < arguments.length; r++) {
-		var t = null != arguments[r] ? arguments[r] : {};
-		r % 2 ? ownKeys(Object(t), !0).forEach(function(r) {
-			_defineProperty(e, r, t[r]);
-		}) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function(r) {
-			Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
-		});
-	}
-	return e;
-}
-function _defineProperty(e, r, t) {
-	return (r = _toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
-		value: t,
-		enumerable: !0,
-		configurable: !0,
-		writable: !0
-	}) : e[r] = t, e;
-}
-function _toPropertyKey(t) {
-	var i = _toPrimitive(t, "string");
-	return "symbol" == typeof i ? i : i + "";
-}
-function _toPrimitive(t, r) {
-	if ("object" != typeof t || !t) return t;
-	var e = t[Symbol.toPrimitive];
-	if (void 0 !== e) {
-		var i = e.call(t, r || "default");
-		if ("object" != typeof i) return i;
-		throw new TypeError("@@toPrimitive must return a primitive value.");
-	}
-	return ("string" === r ? String : Number)(t);
-}
-function Tree2Element(tree) {
-	return tree && tree.map((node, i) => /*#__PURE__*/ import_react.createElement(node.tag, _objectSpread({ key: i }, node.attr), Tree2Element(node.child)));
-}
-function GenIcon(data) {
-	return (props) => /*#__PURE__*/ import_react.createElement(IconBase, _extends({ attr: _objectSpread({}, data.attr) }, props), Tree2Element(data.child));
-}
-function IconBase(props) {
-	var elem = (conf) => {
-		var { attr, size, title } = props, svgProps = _objectWithoutProperties(props, _excluded);
-		var computedSize = size || conf.size || "1em";
-		var className;
-		if (conf.className) className = conf.className;
-		if (props.className) className = (className ? className + " " : "") + props.className;
-		return /*#__PURE__*/ import_react.createElement("svg", _extends({
-			stroke: "currentColor",
-			fill: "currentColor",
-			strokeWidth: "0"
-		}, conf.attr, attr, svgProps, {
-			className,
-			style: _objectSpread(_objectSpread({ color: props.color || conf.color }, conf.style), props.style),
-			height: computedSize,
-			width: computedSize,
-			xmlns: "http://www.w3.org/2000/svg"
-		}), title && /*#__PURE__*/ import_react.createElement("title", null, title), props.children);
-	};
-	return IconContext !== void 0 ? /*#__PURE__*/ import_react.createElement(IconContext.Consumer, null, (conf) => elem(conf)) : elem(DefaultContext);
-}
-//#endregion
-//#region ../../../../../../opt/pnpm-templates/build_template/node_modules/.pnpm/react-icons@5.6.0_react@19.1.5/node_modules/react-icons/si/index.mjs
-function SiYoutube(props) {
-	return GenIcon({
-		"tag": "svg",
-		"attr": {
-			"role": "img",
-			"viewBox": "0 0 24 24"
-		},
-		"child": [{
-			"tag": "path",
-			"attr": { "d": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" },
-			"child": []
-		}]
-	})(props);
-}
-function SiX(props) {
-	return GenIcon({
-		"tag": "svg",
-		"attr": {
-			"role": "img",
-			"viewBox": "0 0 24 24"
-		},
-		"child": [{
-			"tag": "path",
-			"attr": { "d": "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" },
-			"child": []
-		}]
-	})(props);
-}
-function SiTiktok(props) {
-	return GenIcon({
-		"tag": "svg",
-		"attr": {
-			"role": "img",
-			"viewBox": "0 0 24 24"
-		},
-		"child": [{
-			"tag": "path",
-			"attr": { "d": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" },
-			"child": []
-		}]
-	})(props);
-}
-function SiInstagram(props) {
-	return GenIcon({
-		"tag": "svg",
-		"attr": {
-			"role": "img",
-			"viewBox": "0 0 24 24"
-		},
-		"child": [{
-			"tag": "path",
-			"attr": { "d": "M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077" },
-			"child": []
-		}]
-	})(props);
-}
-//#endregion
-//#region src/components/shared/SocialLinks.tsx
-var NETWORKS = [
-	{
-		key: "x",
-		label: "X",
-		Icon: SiX,
-		base: "https://x.com/"
-	},
-	{
-		key: "youtube",
-		label: "YouTube",
-		Icon: SiYoutube,
-		base: "https://www.youtube.com/@"
-	},
-	{
-		key: "tiktok",
-		label: "TikTok",
-		Icon: SiTiktok,
-		base: "https://www.tiktok.com/@"
-	},
-	{
-		key: "instagram",
-		label: "Instagram",
-		Icon: SiInstagram,
-		base: "https://www.instagram.com/"
-	}
-];
-/** Accepts a full URL or a bare handle ("@name" / "name"). */
-function socialUrl(base, value) {
-	const trimmed = value.trim();
-	if (/^https?:\/\//i.test(trimmed)) return trimmed;
-	return base + encodeURIComponent(trimmed.replace(/^@/, ""));
-}
-/** Row of outbound social icons; renders nothing when no links are set. */
-function SocialLinks({ className, ocidPrefix = "social", ...links }) {
-	const present = NETWORKS.filter((n) => links[n.key]?.trim());
-	if (present.length === 0) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-		className: cn("flex items-center gap-1", className),
-		children: present.map(({ key, label, Icon, base }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-			href: socialUrl(base, links[key] ?? ""),
-			target: "_blank",
-			rel: "noopener noreferrer",
-			"aria-label": `${label} profile`,
-			"data-ocid": `${ocidPrefix}.${key}.link`,
-			className: "flex h-9 w-9 items-center justify-center rounded-sm text-foreground/60 outline-none transition-smooth hover:-translate-y-0.5 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				className: "h-4 w-4",
-				"aria-hidden": "true"
-			})
-		}) }, key))
-	});
-}
-//#endregion
-//#region src/lib/media/embed.ts
-var YOUTUBE_ID = /^[A-Za-z0-9_-]{6,20}$/;
-var VIMEO_ID = /^\d{4,15}$/;
-function parseHttpUrl(raw) {
-	try {
-		const url = new URL(raw.trim());
-		return url.protocol === "https:" || url.protocol === "http:" ? url : null;
-	} catch {
-		return null;
-	}
-}
-/** Whether the string is a plain http(s) URL that is safe to link to. */
-function isHttpUrl(raw) {
-	return parseHttpUrl(raw) !== null;
-}
-/**
-* Safe embed URL for YouTube (watch, youtu.be, shorts, embed) and Vimeo links,
-* or null when the link is not a recognised video host.
-*/
-function getEmbedUrl(raw) {
-	if (!raw) return null;
-	const url = parseHttpUrl(raw);
-	if (!url) return null;
-	const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
-	const parts = url.pathname.split("/").filter(Boolean);
-	let youtubeId = null;
-	if (host === "youtu.be") youtubeId = parts[0] ?? null;
-	else if (host === "youtube.com" || host === "youtube-nocookie.com") {
-		if (parts[0] === "watch") youtubeId = url.searchParams.get("v");
-		else if (parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live") youtubeId = parts[1] ?? null;
-	}
-	if (youtubeId) return YOUTUBE_ID.test(youtubeId) ? `https://www.youtube.com/embed/${youtubeId}` : null;
-	if (host === "vimeo.com" || host === "player.vimeo.com") {
-		const id = [...parts].reverse().find((p) => VIMEO_ID.test(p));
-		return id ? `https://player.vimeo.com/video/${id}` : null;
-	}
-	return null;
-}
-var IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
-var VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|ogg)$/i;
-/** Classifies a URL as image, video or other by its file extension. */
-function classifyUrl(raw) {
-	if (!raw) return "other";
-	const url = parseHttpUrl(raw);
-	const path = url ? url.pathname : raw.split(/[?#]/)[0];
-	if (IMAGE_EXT.test(path)) return "image";
-	if (VIDEO_EXT.test(path)) return "video";
-	return "other";
-}
-//#endregion
-//#region src/lib/ascension/challenges.ts
-/** Frontend challenge configuration for the prototype. */
-var CHALLENGES = [
-	{
-		id: "first-light",
-		index: 1,
-		title: "First Light",
-		mc: 25e3,
-		description: "JBBJ goes live at dawn and takes a vow of silence for 24 hours. Every word broken is a dollar to the treasury.",
-		bounty: "2,500 JBBJ to the holder who clips the first slip."
-	},
-	{
-		id: "cold-plunge",
-		index: 2,
-		title: "The Cold Plunge",
-		mc: 1e5,
-		description: "Ten unbroken minutes in an ice bath, on stream, reading holder names aloud until the timer ends.",
-		bounty: "10,000 JBBJ split across the top ten names read."
-	},
-	{
-		id: "the-mark",
-		index: 3,
-		title: "The Mark",
-		mc: 25e4,
-		description: "Holders vote on a permanent tattoo. The winning design is inked live, no edits, no regrets.",
-		bounty: "25,000 JBBJ to the artist of the winning design."
-	},
-	{
-		id: "billboard",
-		index: 4,
-		title: "Above the Square",
-		mc: 1e6,
-		description: "A full-night takeover of a Times Square billboard reading only: HOW HARD R U?",
-		bounty: "A signed print of the billboard to fifty random holders."
-	},
-	{
-		id: "summit",
-		index: 5,
-		title: "The Summit",
-		mc: 5e6,
-		description: "An unassisted alpine ascent. A flag bearing every holder's wallet is planted at the peak.",
-		bounty: "250,000 JBBJ to whoever predicts the summit time closest."
-	},
-	{
-		id: "the-erection",
-		index: 6,
-		title: "The Erection",
-		mc: 1e7,
-		description: "A thirty-foot monument raised in the open desert, lit once a year. Everybody has a price.",
-		bounty: "Your name, engraved on the base. Forever."
-	}
-];
-var isChallengeCompleted = (c) => c.mc <= ASCENSION_CONFIG.demoCurrentMc;
-/**
-* Demo milestones: hidden ones are dropped, and title / description /
-* market-cap overrides from the backend are applied on top of the defaults.
-*/
-function buildMilestoneEntries(hidden = [], overrides = []) {
-	const hiddenIds = new Set(hidden);
-	const byId = new Map(overrides.map((o) => [o.id, o]));
-	const entries = [];
-	for (const base of CHALLENGES) {
-		if (hiddenIds.has(base.id)) continue;
-		const o = byId.get(base.id);
-		const c = {
-			...base,
-			title: o?.title || base.title,
-			description: o?.description || base.description,
-			mc: o?.mcTarget !== void 0 ? Number(o.mcTarget) : base.mc
-		};
-		entries.push({
-			kind: "milestone",
-			id: c.id,
-			index: c.index,
-			title: c.title,
-			mc: c.mc,
-			completed: isChallengeCompleted(c),
-			challenge: c
-		});
-	}
-	return entries;
-}
-buildMilestoneEntries();
-/**
-* Backend pledges → timeline entries. Open and expired pledges sit at their
-* target; completed ones at their target, or the MC at completion for
-* Immediate pledges. Pledges without a market-cap position have no place on
-* the ascent.
-*/
-function pledgeEntries(pledges, pledgeMedia = []) {
-	const mediaById = new Map(pledgeMedia.map((m) => [m.pledgeId, m]));
-	const entries = [];
-	for (const p of pledges) {
-		const completed = p.status === PledgeStatus.completed;
-		const mc = p.mcTarget ?? (completed ? p.completion?.mcAtCompletion : null);
-		if (mc === void 0 || mc === null) continue;
-		entries.push({
-			kind: "pledge",
-			id: `pledge-${p.id.toString()}`,
-			index: Number(p.id),
-			title: p.title,
-			mc: Number(mc),
-			completed,
-			pledge: p,
-			media: mediaById.get(p.id)
-		});
-	}
-	return entries;
-}
-/** Posts sit at their effective market cap (`post.mc`). */
-function postEntries(posts, creatorNames = /* @__PURE__ */ new Map()) {
-	return posts.map((post) => {
-		const principal = post.creator.toText();
-		return {
-			kind: "post",
-			id: `post-${post.id.toString()}`,
-			index: Number(post.id),
-			title: post.title,
-			mc: Number(post.mc),
-			completed: false,
-			post,
-			creatorName: creatorNames.get(principal) ?? `${principal.slice(0, 5)}…${principal.slice(-3)}`
-		};
-	});
-}
-var KIND_LABELS = {
-	milestone: "Milestone",
-	pledge: "Challenge",
-	post: "Post"
-};
-var entryLabel = (e) => `${KIND_LABELS[e.kind]} ${String(e.index).padStart(2, "0")}`;
-var PREVIEW_STATUS_LABELS = {
-	locked: "Locked",
-	unlocked: "Unlocked",
-	completed: "Completed",
-	expired: "Expired"
-};
-/** Creator shown for the frontend demo milestones. */
-var MILESTONE_CREATOR = "JBBJ";
-/**
-* Preview status: completed wins, then expired, then Unlocked once the
-* current market cap reached the target. `currentMc` null (unavailable) is Locked.
-*/
-function entryPreviewStatus(e, currentMc) {
-	if (e.completed) return "completed";
-	if (e.kind === "pledge" && e.pledge.status === PledgeStatus.expired) return "expired";
-	return currentMc !== null && currentMc >= e.mc ? "unlocked" : "locked";
-}
-function entryDescription(e) {
-	switch (e.kind) {
-		case "milestone": return e.challenge.description;
-		case "pledge": return e.pledge.description;
-		case "post": return e.post.description;
-	}
-}
-function entryCreator(e) {
-	switch (e.kind) {
-		case "milestone": return MILESTONE_CREATOR;
-		case "pledge": return e.pledge.creatorProfile?.username ?? "Unknown";
-		case "post": return e.creatorName;
-	}
-}
-function postMedia(post) {
-	const blobUrl = post.media?.getDirectURL();
-	const link = post.link && isHttpUrl(post.link) ? post.link : null;
-	switch (post.mediaKind) {
-		case PostMediaKind.image:
-		case PostMediaKind.gif:
-			if (blobUrl) return {
-				type: "image",
-				url: blobUrl
-			};
-			return link && classifyUrl(link) === "image" ? {
-				type: "image",
-				url: link
-			} : null;
-		case PostMediaKind.video: {
-			if (blobUrl) return {
-				type: "video",
-				url: blobUrl
-			};
-			if (!link) return null;
-			const embed = getEmbedUrl(link);
-			if (embed) return {
-				type: "embed",
-				url: embed
-			};
-			return classifyUrl(link) === "video" ? {
-				type: "video",
-				url: link
-			} : null;
-		}
-		case PostMediaKind.embedLink: {
-			if (!link) return null;
-			const embed = getEmbedUrl(link);
-			return embed ? {
-				type: "embed",
-				url: embed
-			} : {
-				type: "link",
-				url: link
-			};
-		}
-		case PostMediaKind.link: return link ? {
-			type: "link",
-			url: link
-		} : null;
-	}
-}
-/** Creator-attached pledge media (upload or link) as a thumb. */
-function pledgeMediaThumb(m) {
-	if (!m) return null;
-	const kind = m.mediaKind.toLowerCase();
-	const blobUrl = m.media?.getDirectURL();
-	if (blobUrl) {
-		if (kind.startsWith("video")) return {
-			kind: "video",
-			url: blobUrl
-		};
-		if (kind.startsWith("image") || kind === "gif") return {
-			kind: "image",
-			url: blobUrl
-		};
-		if (!m.link) return {
-			kind: "image",
-			url: blobUrl
-		};
-	}
-	const link = m.link && isHttpUrl(m.link) ? m.link : null;
-	if (!link) return null;
-	const embed = getEmbedUrl(link);
-	if (embed) return {
-		kind: "embed",
-		url: embed
-	};
-	const cls = classifyUrl(link);
-	return cls === "other" ? null : {
-		kind: cls,
-		url: link
-	};
-}
-/**
-* The single primary media item of a timeline card: a post's media, the
-* approved final proof of a completed pledge, else the pledge's own media.
-* Milestones carry no media, so their cards stay compact.
-*/
-function entryThumb(e) {
-	if (e.kind === "post") {
-		const m = postMedia(e.post);
-		return m && m.type !== "link" ? {
-			kind: m.type,
-			url: m.url
-		} : null;
-	}
-	if (e.kind !== "pledge") return null;
-	const completion = e.pledge.completion;
-	const media = e.completed ? completion?.proofMedia : void 0;
-	if (media) {
-		const mime = completion?.proofMediaKind ?? "";
-		if (mime.startsWith("video")) return {
-			kind: "video",
-			url: media.getDirectURL()
-		};
-		if (mime.startsWith("image")) return {
-			kind: "image",
-			url: media.getDirectURL()
-		};
-	}
-	return pledgeMediaThumb(e.media);
-}
-//#endregion
-//#region src/hooks/useChallengeFlows.ts
-var NOT_READY$2 = "Backend is not ready yet";
-var challengeFlowKeys = {
-	openProposals: ["open-proposals"],
-	myPendingLoads: (principal) => ["my-pending-loads", principal],
-	myPendingLoadsAll: ["my-pending-loads"]
-};
-/** Map an uploaded file to a media kind (image/video/gif), not a MIME type. */
-function pledgeMediaKind(file) {
-	if (file.type === "image/gif") return PostMediaKind.gif;
-	if (file.type.startsWith("video/")) return PostMediaKind.video;
-	return PostMediaKind.image;
-}
-/** Returns a readable error for an unusable file, or null when it is fine. */
-function validateMediaFile(file) {
-	if (!/^(image|video)\//.test(file.type)) return "Upload an image, GIF or video file.";
-	if (file.size > 104857600) return "That file is over 100 MB.";
-	return null;
-}
-/** Convert an uploaded File into the PledgeMedia argument. */
-async function fileToPledgeMedia(file, onProgress) {
-	const bytes = new Uint8Array(await file.arrayBuffer());
-	let media = ExternalBlob$1.fromBytes(bytes, file.type, file.name);
-	if (onProgress) {
-		onProgress(0);
-		media = media.withUploadProgress(onProgress);
-	}
-	return {
-		media,
-		mediaKind: pledgeMediaKind(file)
-	};
-}
-function bountyErrorMessage$1(err) {
-	switch (err.__kind__) {
-		case "anonymous": return "Sign in to continue.";
-		case "profileRequired": return "Set up your profile before taking part.";
-		case "unauthorized": return "You can't accept your own proposal.";
-		case "invalidState": return /already.*accepted/i.test(err.invalidState) ? "Someone already accepted this proposal." : err.invalidState || "This proposal can't be accepted right now.";
-		case "notFound": return "That proposal could not be found.";
-		case "moderated": return "That proposal is no longer available.";
-		case "invalidInput": return err.invalidInput || "Some details are missing or invalid.";
-		case "invalidAmount": return "Enter an amount greater than zero.";
-		case "notEligible": return err.notEligible || "You aren't eligible to do that yet.";
-		case "alreadyVoted": return "You already voted on this.";
-		case "alreadyClaimed": return "This was already claimed.";
-	}
-}
-function useCreatePledgeWithTeaser() {
-	const { actor } = useActor(createActor);
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async ({ input, teaser }) => {
-			if (!actor) throw new Error(NOT_READY$2);
-			const res = await actor.createPledgeWithTeaser(input, teaser);
-			if (res.__kind__ === "err") throw new Error(pledgeErrorMessage(res.err));
-			return res.ok;
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.pledges });
-			queryClient.invalidateQueries({ queryKey: queryKeys.pledgeMedia });
-			queryClient.invalidateQueries({ queryKey: ["profileActivity"] });
-			queryClient.invalidateQueries({ queryKey: queryKeys.demoMarketCap });
-		}
-	});
-}
-function useSetPledgeTeaser() {
-	const { actor } = useActor(createActor);
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async ({ pledgeId, teaser }) => {
-			if (!actor) throw new Error(NOT_READY$2);
-			const res = await actor.setPledgeTeaser(pledgeId, teaser);
-			if (res.__kind__ === "err") {
-				const err = res.err;
-				throw new Error(err.__kind__ === "unauthorized" ? "Only the creator can change this teaser." : err.__kind__ === "notFound" ? "That challenge could not be found." : err.invalid || "Some details are missing or invalid.");
-			}
-		},
-		onSuccess: (_data, vars) => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.pledgeMedia });
-			queryClient.invalidateQueries({ queryKey: queryKeys.pledge(vars.pledgeId) });
-		}
-	});
-}
-function useOpenProposals() {
-	const { actor, isFetching } = useActor(createActor);
-	return useQuery({
-		queryKey: challengeFlowKeys.openProposals,
-		queryFn: async () => {
-			if (!actor) return [];
-			return actor.listOpenProposals();
-		},
-		enabled: !!actor && !isFetching,
-		refetchInterval: 1e4,
-		staleTime: 5e3
-	});
-}
-function useCreateProposal() {
-	const { actor } = useActor(createActor);
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (input) => {
-			if (!actor) throw new Error(NOT_READY$2);
-			const res = await actor.createProposal(input);
-			if (res.__kind__ === "err") throw new Error(bountyErrorMessage$1(res.err));
-			return res.ok;
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.openProposals });
-		}
-	});
-}
-/** Resolves with the id of the new pledge created for the accepting user. */
-function useAcceptProposal() {
-	const { actor } = useActor(createActor);
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (bountyId) => {
-			if (!actor) throw new Error(NOT_READY$2);
-			const res = await actor.acceptProposal(bountyId);
-			if (res.__kind__ === "err") throw new Error(bountyErrorMessage$1(res.err));
-			return res.ok;
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.openProposals });
-			queryClient.invalidateQueries({ queryKey: queryKeys.pledges });
-			queryClient.invalidateQueries({ queryKey: queryKeys.pledgeMedia });
-			queryClient.invalidateQueries({ queryKey: ["profileActivity"] });
-		},
-		onError: () => {
-			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.openProposals });
-		}
-	});
-}
-function useMyPendingLoads() {
-	const { actor, isFetching } = useActor(createActor);
-	const { identity, isAuthenticated } = useInternetIdentity();
-	const principal = isAuthenticated ? identity?.getPrincipal().toText() ?? null : null;
-	return useQuery({
-		queryKey: challengeFlowKeys.myPendingLoads(principal),
-		queryFn: async () => {
-			if (!actor) return [];
-			return actor.listMyPendingLoads();
-		},
-		enabled: !!actor && !isFetching && !!principal
-	});
-}
-function useCreateLoadMeUp() {
-	const { actor } = useActor(createActor);
-	const queryClient = useQueryClient();
-	return useMutation({
-		mutationFn: async (input) => {
-			if (!actor) throw new Error(NOT_READY$2);
-			const res = await actor.createLoadMeUp(input);
-			if (res.__kind__ === "err") throw new Error(bountyErrorMessage$1(res.err));
-			return res.ok;
-		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: challengeFlowKeys.myPendingLoadsAll });
-		}
-	});
-}
-//#endregion
 //#region src/components/admin/CreatorTeaserDialog.tsx
 function linkThumb(link) {
 	if (!isHttpUrl(link)) return null;
@@ -61227,1355 +67611,6 @@ function CreatorTeaserDialog({ pledgeId, pledgeTitle, current, open, onOpenChang
 	});
 }
 //#endregion
-//#region src/components/admin/DeleteEntryDialog.tsx
-/** Confirmation dialog for removing a timeline entry. Never runs automatically. */
-function DeleteEntryDialog({ entry, open, onOpenChange }) {
-	const deletePledge = useDeletePledge();
-	const deletePost = useDeletePost();
-	const hideMilestone = useHideMilestone();
-	const [error, setError] = (0, import_react.useState)(null);
-	const busy = deletePledge.isPending || deletePost.isPending || hideMilestone.isPending;
-	const handleOpenChange = (next) => {
-		if (busy) return;
-		if (!next) setError(null);
-		onOpenChange(next);
-	};
-	const handleDelete = async () => {
-		setError(null);
-		try {
-			if (entry.kind === "pledge") await deletePledge.mutateAsync(entry.pledge.id);
-			else if (entry.kind === "post") await deletePost.mutateAsync(entry.post.id);
-			else await hideMilestone.mutateAsync(entry.challenge.id);
-			ue.success("Deleted", { description: `“${entry.title}” was removed.` });
-			onOpenChange(false);
-		} catch (err) {
-			setError(friendlyError(err));
-		}
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(ActionDialog, {
-		open,
-		onOpenChange: handleOpenChange,
-		ocid: "entry.delete",
-		eyebrow: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Admin" }),
-		title: "Delete this?",
-		description: `Delete "${entry.title}"? This cannot be undone.`,
-		children: [error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			role: "alert",
-			"data-ocid": "entry.delete.error_state",
-			className: "mb-4 text-sm text-destructive",
-			children: error
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex flex-col gap-3 sm:flex-row-reverse",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				disabled: busy,
-				onClick: () => void handleDelete(),
-				"data-ocid": "entry.delete.confirm.button",
-				className: dialogPrimaryButton,
-				children: [busy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin" }), busy ? "Deleting…" : "Delete"]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				disabled: busy,
-				onClick: () => handleOpenChange(false),
-				"data-ocid": "entry.delete.cancel.button",
-				className: dialogSecondaryButton,
-				children: "Cancel"
-			})]
-		})]
-	});
-}
-//#endregion
-//#region src/components/admin/EditEntryDialog.tsx
-var MC_PRESETS$1 = [
-	100000n,
-	500000n,
-	1000000n
-];
-var digitsOf$1 = (v) => v.replace(/[^\d]/g, "");
-var chip$1 = "label-cine h-9 rounded-sm border px-4 text-[10px] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.98]";
-var chipOn$1 = "border-accent/70 bg-accent/10 text-accent";
-var chipOff$1 = "border-foreground/15 text-muted-foreground";
-function linkKind$1(link) {
-	if (getEmbedUrl(link)) return PostMediaKind.embedLink;
-	const cls = classifyUrl(link);
-	if (cls === "image") return PostMediaKind.image;
-	if (cls === "video") return PostMediaKind.video;
-	return PostMediaKind.link;
-}
-function fileKind$1(file) {
-	if (file.type === "image/gif") return PostMediaKind.gif;
-	if (file.type.startsWith("video/")) return PostMediaKind.video;
-	return PostMediaKind.image;
-}
-function Field$1({ id, label, hint, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "flex flex-col gap-2",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-				htmlFor: id,
-				className: "label-cine text-[10px] text-muted-foreground",
-				children: label
-			}),
-			children,
-			hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "text-xs text-muted-foreground/80",
-				children: hint
-			})
-		]
-	});
-}
-function EditForm({ entry, onOpenChange }) {
-	const updatePledge = useUpdatePledge();
-	const updatePost = useUpdatePost();
-	const updateMilestone = useUpdateMilestone();
-	const setTeaser = useSetPledgeTeaser();
-	const fileInput = (0, import_react.useRef)(null);
-	const [title, setTitle] = (0, import_react.useState)(entry.title);
-	const [description, setDescription] = (0, import_react.useState)(entryDescription(entry));
-	const [immediate, setImmediate] = (0, import_react.useState)(entry.kind === "pledge" && entry.pledge.mcTarget === void 0);
-	const [mc, setMc] = (0, import_react.useState)(() => {
-		if (entry.kind === "post") return entry.post.mcOverride !== void 0 ? entry.post.mcOverride.toString() : "";
-		if (entry.kind === "pledge") return entry.pledge.mcTarget?.toString() ?? "";
-		return String(entry.mc);
-	});
-	const [file, setFile] = (0, import_react.useState)(null);
-	const [removeTeaser, setRemoveTeaser] = (0, import_react.useState)(false);
-	const [link, setLink] = (0, import_react.useState)("");
-	const [progress, setProgress] = (0, import_react.useState)(null);
-	const [error, setError] = (0, import_react.useState)(null);
-	const busy = updatePledge.isPending || updatePost.isPending || updateMilestone.isPending || setTeaser.isPending || progress !== null;
-	const mcValue = digitsOf$1(mc) ? BigInt(digitsOf$1(mc)) : null;
-	const hasMc = entry.kind !== "post" && !(entry.kind === "pledge" && immediate);
-	const pickFile = (f) => {
-		if (!f) return;
-		const problem = validateMediaFile(f);
-		if (problem) {
-			setError(problem);
-			if (fileInput.current) fileInput.current.value = "";
-			return;
-		}
-		setError(null);
-		setRemoveTeaser(false);
-		setFile(f);
-	};
-	const handleSubmit = async (e) => {
-		e.preventDefault();
-		const trimmedLink = link.trim();
-		if (!title.trim()) return setError("Add a title.");
-		if (entry.kind !== "post" && !description.trim()) return setError("Add a description.");
-		if (entry.kind !== "post" && hasMc && (mcValue === null || mcValue <= 0n)) return setError("Set a market-cap target above zero.");
-		if (trimmedLink && !isHttpUrl(trimmedLink)) return setError("Link must start with http:// or https://");
-		setError(null);
-		let blob;
-		if (file) {
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			setProgress(0);
-			blob = ExternalBlob$1.fromBytes(bytes, file.type, file.name).withUploadProgress((pct) => setProgress(pct));
-		}
-		const callbacks = {
-			onSuccess: () => {
-				setProgress(null);
-				ue.success("Changes saved", { description: `“${title.trim()}” is updated.` });
-				onOpenChange(false);
-			},
-			onError: (err) => {
-				setProgress(null);
-				setError(friendlyError(err));
-			}
-		};
-		if (entry.kind === "pledge") {
-			const update = {
-				title: title.trim(),
-				description: description.trim(),
-				mcTarget: immediate ? void 0 : mcValue ?? void 0,
-				newMedia: blob && file ? {
-					media: blob,
-					mediaKind: fileKind$1(file)
-				} : trimmedLink ? {
-					link: trimmedLink,
-					mediaKind: "link"
-				} : void 0
-			};
-			const dropTeaser = removeTeaser && !update.newMedia;
-			updatePledge.mutate({
-				pledgeId: entry.pledge.id,
-				update
-			}, dropTeaser ? {
-				...callbacks,
-				onSuccess: () => setTeaser.mutate({
-					pledgeId: entry.pledge.id,
-					teaser: null
-				}, callbacks)
-			} : callbacks);
-		} else if (entry.kind === "post") {
-			const update = {
-				title: title.trim(),
-				description: description.trim(),
-				mcOverride: mcValue ?? void 0,
-				newMedia: blob && file ? {
-					media: blob,
-					mediaKind: fileKind$1(file)
-				} : trimmedLink ? {
-					link: trimmedLink,
-					mediaKind: linkKind$1(trimmedLink)
-				} : void 0
-			};
-			updatePost.mutate({
-				id: entry.post.id,
-				update
-			}, callbacks);
-		} else {
-			const update = {
-				title: title.trim(),
-				description: description.trim(),
-				mcTarget: mcValue ?? void 0
-			};
-			updateMilestone.mutate({
-				id: entry.challenge.id,
-				update
-			}, callbacks);
-		}
-	};
-	const mediaEditable = entry.kind !== "milestone";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-		onSubmit: (e) => void handleSubmit(e),
-		noValidate: true,
-		"data-ocid": "entry.edit.form",
-		className: "flex flex-col gap-5",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field$1, {
-				id: "entry-edit-title",
-				label: "Title",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					id: "entry-edit-title",
-					value: title,
-					maxLength: 120,
-					onChange: (e) => setTitle(e.target.value),
-					"data-ocid": "entry.edit.title.input",
-					className: "glass-field h-11 w-full px-3 text-sm"
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field$1, {
-				id: "entry-edit-description",
-				label: "Description",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					id: "entry-edit-description",
-					rows: 4,
-					value: description,
-					onChange: (e) => setDescription(e.target.value),
-					"data-ocid": "entry.edit.description.textarea",
-					className: "glass-field w-full resize-y px-3 py-3 text-sm leading-relaxed"
-				})
-			}),
-			entry.kind === "pledge" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex flex-wrap gap-2",
-				children: [MC_PRESETS$1.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					"aria-pressed": !immediate && mcValue === p,
-					onClick: () => {
-						setImmediate(false);
-						setMc(p.toString());
-					},
-					"data-ocid": `entry.edit.mc_preset.${p.toString()}.toggle`,
-					className: cn(chip$1, !immediate && mcValue === p ? chipOn$1 : chipOff$1),
-					children: formatMarketCap$1(p)
-				}, p.toString())), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					"aria-pressed": immediate,
-					onClick: () => setImmediate((v) => !v),
-					"data-ocid": "entry.edit.immediate.toggle",
-					className: cn(chip$1, immediate ? chipOn$1 : chipOff$1),
-					children: "Immediate"
-				})]
-			}),
-			(hasMc || entry.kind === "post") && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field$1, {
-				id: "entry-edit-mc",
-				label: entry.kind === "post" ? "Placement override (USD market cap)" : "Market-cap target (USD)",
-				hint: entry.kind === "post" ? "Leave empty to place the post at its original market cap." : void 0,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					id: "entry-edit-mc",
-					inputMode: "numeric",
-					autoComplete: "off",
-					value: mcValue !== null ? formatJbbj(mcValue) : "",
-					onChange: (e) => setMc(e.target.value),
-					placeholder: entry.kind === "post" ? "No override" : "1,000,000",
-					"data-ocid": "entry.edit.mc.input",
-					className: "glass-field h-11 w-full px-3 font-mono text-sm tabular-nums"
-				})
-			}),
-			mediaEditable && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Field$1, {
-				id: "entry-edit-link",
-				label: "Replace media (optional)",
-				hint: "Leave both empty to keep the current media.",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						ref: fileInput,
-						type: "file",
-						accept: "image/*,video/*",
-						onChange: (e) => pickFile(e.target.files?.[0]),
-						"data-ocid": "entry.edit.upload_button",
-						className: "glass-field w-full px-3 py-2 text-xs file:mr-3 file:rounded-sm file:border-0 file:bg-foreground/10 file:px-3 file:py-1 file:text-foreground"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						id: "entry-edit-link",
-						type: "url",
-						value: link,
-						disabled: !!file,
-						onChange: (e) => setLink(e.target.value),
-						placeholder: "…or paste a link (https://)",
-						"data-ocid": "entry.edit.link.input",
-						className: "glass-field h-11 w-full px-3 text-sm disabled:opacity-50"
-					}),
-					entry.kind === "pledge" && entry.media && !file && !link.trim() && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						"aria-pressed": removeTeaser,
-						onClick: () => setRemoveTeaser((v) => !v),
-						"data-ocid": "entry.edit.remove_teaser.button",
-						className: "label-cine self-start text-[10px] text-destructive underline-offset-4 hover:underline",
-						children: removeTeaser ? "Keep current teaser" : "Remove current teaser"
-					}),
-					file && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						onClick: () => {
-							setFile(null);
-							if (fileInput.current) fileInput.current.value = "";
-						},
-						"data-ocid": "entry.edit.remove_file.button",
-						className: "label-cine self-start text-[10px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline",
-						children: ["Remove ", file.name]
-					})
-				]
-			}),
-			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				role: "alert",
-				"data-ocid": "entry.edit.error_state",
-				className: "text-sm text-destructive",
-				children: error
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex flex-col gap-3 sm:flex-row-reverse",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "submit",
-					disabled: busy,
-					"data-ocid": "entry.edit.save.button",
-					className: dialogPrimaryButton,
-					children: [busy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "h-4 w-4 animate-spin" }), progress !== null ? `Uploading ${Math.round(progress)}%` : busy ? "Saving…" : "Save changes"]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					disabled: busy,
-					onClick: () => onOpenChange(false),
-					"data-ocid": "entry.edit.cancel.button",
-					className: dialogSecondaryButton,
-					children: "Cancel"
-				})]
-			})
-		]
-	});
-}
-/** Admin dialog for editing a milestone, pledge or post. */
-function EditEntryDialog({ entry, open, onOpenChange }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ActionDialog, {
-		open,
-		onOpenChange,
-		ocid: "entry.edit",
-		eyebrow: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Admin" }),
-		title: "Edit entry.",
-		description: `Update “${entry.title}”.`,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EditForm, {
-			entry,
-			onOpenChange
-		})
-	});
-}
-//#endregion
-//#region src/components/admin/EntryAdminControls.tsx
-var base = "label-cine flex items-center justify-center gap-2 rounded-sm text-[10px] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.97]";
-/** Admin edit and delete controls for a timeline entry. Renders nothing for non-admins. */
-function EntryAdminControls({ entry, variant }) {
-	const { isAdmin, isPending } = useIsAdmin();
-	const [editOpen, setEditOpen] = (0, import_react.useState)(false);
-	const [deleteOpen, setDeleteOpen] = (0, import_react.useState)(false);
-	if (isPending || !isAdmin) return null;
-	const compact = variant === "card";
-	const size = compact ? "h-8 w-8 bg-background/70 backdrop-blur-sm" : "h-9 border border-foreground/20 px-3";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "flex items-center gap-2",
-		"data-ocid": "entry.admin.panel",
-		onClick: (e) => e.stopPropagation(),
-		onPointerDown: (e) => e.stopPropagation(),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				"aria-label": `Edit ${entry.title}`,
-				onClick: (e) => {
-					e.stopPropagation();
-					setEditOpen(true);
-				},
-				"data-ocid": "entry.edit.button",
-				className: cn(base, size, "text-foreground/80 hover:bg-foreground/10 hover:text-foreground"),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, {
-					className: "h-3.5 w-3.5",
-					strokeWidth: 1.5
-				}), !compact && "Edit"]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				"aria-label": `Delete ${entry.title}`,
-				onClick: (e) => {
-					e.stopPropagation();
-					setDeleteOpen(true);
-				},
-				"data-ocid": "entry.delete.button",
-				className: cn(base, size, "text-destructive hover:bg-destructive/15", !compact && "border-destructive/40"),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, {
-					className: "h-3.5 w-3.5",
-					strokeWidth: 1.5
-				}), !compact && "Delete"]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(EditEntryDialog, {
-				entry,
-				open: editOpen,
-				onOpenChange: setEditOpen
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeleteEntryDialog, {
-				entry,
-				open: deleteOpen,
-				onOpenChange: setDeleteOpen
-			})
-		]
-	});
-}
-//#endregion
-//#region src/lib/ascension/overscroll.ts
-/**
-* Elastic end-of-timeline overscroll. Purely visual and non-persistent: input
-* that the clamped controller discards at $0 / $10M is fed in as signed pixels
-* (positive = tried to ascend past the top, content eases down; negative =
-* tried to descend past the bottom, content eases up). The accumulated pull is
-* mapped through a rubber-band curve for display, and once input stops it
-* returns to zero on a critically damped spring (no bounce). It never touches
-* progress or target; `stepScrollFrame` advances it once per frame.
-*/
-var state = {
-	/** Input (px) received since the last step. */
-	incoming: 0,
-	/** Accumulated pull (px, signed) and its velocity (px/s). */
-	pull: 0,
-	velocity: 0
-};
-var REST_PULL = .05;
-var REST_VELOCITY = .5;
-/** Rubber-band curve: ever-increasing resistance, asymptote at overscrollMaxPx. */
-function rubberBand(pull) {
-	const max = ASCENSION_CONFIG.overscrollMaxPx;
-	const abs = Math.abs(pull);
-	return Math.sign(pull) * max * (1 - 1 / (abs / ASCENSION_CONFIG.overscrollPullScale + 1));
-}
-/** Queues signed excess input (px) the controller could not apply at a boundary. */
-function addOverscrollInput(px) {
-	if (!ASCENSION_CONFIG.overscrollEnabled || !Number.isFinite(px) || px === 0) return;
-	state.incoming += px;
-}
-/** True when there is no pull, velocity or queued input left to animate. */
-function isOverscrollResting() {
-	return state.incoming === 0 && state.pull === 0 && state.velocity === 0;
-}
-/** Clears all overscroll state (controller teardown). */
-function resetOverscroll() {
-	state.incoming = 0;
-	state.pull = 0;
-	state.velocity = 0;
-}
-/** Advances the overscroll by `dt` seconds and returns the display offset in px. */
-function stepOverscroll(dt) {
-	if (!ASCENSION_CONFIG.overscrollEnabled) return 0;
-	if (state.incoming !== 0) {
-		const next = state.pull + state.incoming;
-		state.pull = Math.max(-ASCENSION_CONFIG.overscrollMaxPull, Math.min(ASCENSION_CONFIG.overscrollMaxPull, next));
-		state.incoming = 0;
-		state.velocity = 0;
-	} else if (state.pull !== 0 || state.velocity !== 0) {
-		const w = ASCENSION_CONFIG.overscrollFrequency;
-		const e = Math.exp(-w * dt);
-		const p0 = state.pull;
-		const v0 = state.velocity;
-		const b = v0 + w * p0;
-		state.pull = (p0 + b * dt) * e;
-		state.velocity = (v0 - w * b * dt) * e;
-		if (Math.abs(state.pull) < REST_PULL && Math.abs(state.velocity) < REST_VELOCITY) {
-			state.pull = 0;
-			state.velocity = 0;
-		}
-	}
-	return rubberBand(state.pull);
-}
-//#endregion
-//#region src/hooks/useAscensionController.ts
-var LINE_HEIGHT_PX = 16;
-/** Elements whose middle-click must keep working (fields, links, buttons, open panels). */
-var AUTOSCROLL_IGNORE = "input, textarea, select, button, a[href], [contenteditable=\"\"], [contenteditable=\"true\"], [role=\"dialog\"], [role=\"button\"], [data-ocid=\"challenge.dialog\"], [data-ocid=\"debug.panel\"], [data-ocid=\"timeline.cluster.list\"]";
-/** Timeline preview cards are buttons, but middle-click autoscroll must still start over them. */
-var AUTOSCROLL_EXEMPT = "[data-timeline-card]";
-function ignoresAutoscroll(el) {
-	if (!(el instanceof Element)) return false;
-	if (el.closest(AUTOSCROLL_EXEMPT) !== null) return false;
-	return el.closest(AUTOSCROLL_IGNORE) !== null;
-}
-function isEditable(el) {
-	if (!(el instanceof HTMLElement)) return false;
-	return el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT";
-}
-/**
-* The one spring integrator. Wheel/touch/keys only move `target`; this chases
-* it with a single damped spring in fixed sub-steps and publishes ONE snapshot
-* per displayed frame (progress, target, smoothed velocity, blur amount).
-* Every consumer (DOM layers via store subscriptions, both swimmer canvases in
-* their frame callbacks) reads that snapshot, so they all show the same
-* progress. `stepScrollFrame` is idempotent per frame timestamp: whichever
-* frame callback runs first (the controller's rAF or the canvases' global
-* effect) advances the simulation, the rest reuse the result.
-*/
-var sim = {
-	active: false,
-	/** Spring velocity (progress/s). */
-	v: 0,
-	/** Low-passed signed velocity published to the store. */
-	vSmooth: 0,
-	blur: 0,
-	/** Wheel impulses (progress units, signed) not yet released into the target. */
-	pending: 0,
-	/** Middle-click autoscroll running, and the cursor offset (px) it follows. */
-	autoOn: false,
-	autoOffset: 0,
-	/** Offset last published to the store. */
-	autoPublished: 0,
-	/** Timestamp (ms) of the previous step; 0 = asleep. */
-	last: 0,
-	/** Timestamp (ms) of the frame already stepped. */
-	frame: Number.NEGATIVE_INFINITY
-};
-function resetSim() {
-	sim.active = false;
-	sim.v = 0;
-	sim.vSmooth = 0;
-	sim.blur = 0;
-	sim.pending = 0;
-	sim.autoOn = false;
-	sim.autoOffset = 0;
-	sim.autoPublished = 0;
-	sim.last = 0;
-	sim.frame = Number.NEGATIVE_INFINITY;
-	resetOverscroll();
-}
-/**
-* Feeds the input a boundary discarded (progress units, signed: positive =
-* past $10M) into the visual-only elastic overscroll.
-*/
-function feedOverscroll(excess) {
-	if (excess !== 0) addOverscrollInput(excess * ASCENSION_CONFIG.totalScrollDistance);
-}
-/** Signed progress velocity (progress/s) for an autoscroll cursor offset. */
-function autoscrollVelocity(offsetY) {
-	const t = clamp01$1((Math.abs(offsetY) - ASCENSION_CONFIG.autoscrollDeadZone) / ASCENSION_CONFIG.autoscrollFullOffset);
-	return -Math.sign(offsetY) * t ** 1.5 * ASCENSION_CONFIG.autoscrollMaxSpeed;
-}
-/** Advances the scroll simulation to the frame at `now` (ms); no-op if asleep. */
-function stepScrollFrame(now) {
-	if (!sim.active || now <= sim.frame + .5) return;
-	sim.frame = now;
-	const store = useAscensionStore.getState();
-	const dt = Math.min(Math.max(sim.last ? (now - sim.last) / 1e3 : 1 / 60, 0), ASCENSION_CONFIG.springMaxDt);
-	sim.last = now;
-	let t = store.target;
-	let x = store.progress;
-	let v = sim.v;
-	if (sim.pending !== 0) {
-		const release = sim.pending * (1 - Math.exp(-dt / ASCENSION_CONFIG.wheelDrainTime));
-		const next = t + release;
-		const before = t;
-		t = clamp01$1(next);
-		if (next !== t) feedOverscroll(sim.pending - (t - before));
-		sim.pending = next === t ? sim.pending - release : 0;
-		if (Math.abs(sim.pending) < 1e-6) sim.pending = 0;
-	}
-	if (sim.autoOn) {
-		const rawAuto = t + autoscrollVelocity(sim.autoOffset) * dt;
-		t = clamp01$1(rawAuto);
-		feedOverscroll(rawAuto - t);
-	}
-	const omega = ASCENSION_CONFIG.springFrequency;
-	const zeta = ASCENSION_CONFIG.springDamping;
-	const steps = Math.max(1, Math.ceil(dt / ASCENSION_CONFIG.springSubStep));
-	const h = dt / steps;
-	for (let i = 0; i < steps; i++) {
-		v += (omega * omega * (t - x) - 2 * zeta * omega * v) * h;
-		x += v * h;
-		if (x < 0) {
-			x = 0;
-			if (v < 0) v = 0;
-		} else if (x > 1) {
-			x = 1;
-			if (v > 0) v = 0;
-		}
-	}
-	sim.vSmooth += (v - sim.vSmooth) * (1 - Math.exp(-dt / ASCENSION_CONFIG.velocitySmoothing));
-	const wanted = scrollBlurFromSpeed(progressVelocityToPxPerSec(sim.vSmooth, window.innerHeight));
-	const tau = wanted > sim.blur ? ASCENSION_CONFIG.blurAttackTime : ASCENSION_CONFIG.blurReleaseTime;
-	sim.blur += (wanted - sim.blur) * (1 - Math.exp(-dt / tau));
-	if (sim.blur < .004 && wanted === 0) sim.blur = 0;
-	const overscroll = stepOverscroll(dt);
-	if (sim.blur === 0 && sim.pending === 0 && !sim.autoOn && isOverscrollResting() && Math.abs(t - x) < ASCENSION_CONFIG.springRestDelta && Math.abs(v) < ASCENSION_CONFIG.springRestVelocity) {
-		x = t;
-		v = 0;
-		sim.vSmooth = 0;
-		sim.active = false;
-		sim.last = 0;
-	}
-	sim.v = v;
-	store.advance(x, t, sim.vSmooth, sim.blur, overscroll);
-	publishAutoOffset();
-}
-/** Publishes the autoscroll cursor offset at most once per frame, only on change. */
-function publishAutoOffset() {
-	if (!sim.autoOn || sim.autoOffset === sim.autoPublished) return;
-	sim.autoPublished = sim.autoOffset;
-	useAscensionStore.getState().setAutoscroll({ offsetY: sim.autoOffset });
-}
-/**
-* Wires wheel, touch and keyboard input into the single progress store and
-* runs the spring loop. The page itself never scrolls.
-*/
-function useAscensionController() {
-	(0, import_react.useEffect)(() => {
-		const { nudge, setTarget, toggleDebug, setLastWheel, setAutoscroll } = useAscensionStore.getState();
-		resetSim();
-		let raf = 0;
-		function tick(now) {
-			raf = 0;
-			stepScrollFrame(now);
-			if (sim.active && !raf) raf = requestAnimationFrame(tick);
-		}
-		const start = () => {
-			sim.active = true;
-			if (!raf) raf = requestAnimationFrame(tick);
-		};
-		const unsubscribe = useAscensionStore.subscribe((s, prev) => {
-			if (s.target !== prev.target) start();
-		});
-		const onWheel = (e) => {
-			e.preventDefault();
-			const unit = e.deltaMode === 1 ? LINE_HEIGHT_PX : e.deltaMode === 2 ? window.innerHeight : 1;
-			setLastWheel({
-				deltaY: e.deltaY,
-				deltaMode: e.deltaMode,
-				px: e.deltaY * unit
-			});
-			const d = -Math.max(-ASCENSION_CONFIG.wheelMaxDelta, Math.min(ASCENSION_CONFIG.wheelMaxDelta, e.deltaY * unit)) / ASCENSION_CONFIG.totalScrollDistance;
-			if (d === 0) return;
-			if (sim.pending * d < 0) sim.pending = 0;
-			sim.pending = Math.max(-ASCENSION_CONFIG.wheelMaxPending, Math.min(ASCENSION_CONFIG.wheelMaxPending, sim.pending + d));
-			start();
-		};
-		const prevCursor = document.body.style.cursor;
-		const stopAutoscroll = () => {
-			if (!sim.autoOn) return;
-			sim.autoOn = false;
-			sim.autoOffset = 0;
-			sim.autoPublished = 0;
-			document.body.style.cursor = prevCursor;
-			setAutoscroll({
-				active: false,
-				offsetY: 0
-			});
-		};
-		const onPointerDown = (e) => {
-			if (sim.autoOn) {
-				if (e.button === 1) e.preventDefault();
-				stopAutoscroll();
-				return;
-			}
-			if (e.button !== 1 || e.pointerType !== "mouse") return;
-			if (ignoresAutoscroll(e.target)) return;
-			e.preventDefault();
-			sim.autoOn = true;
-			sim.autoOffset = 0;
-			sim.autoPublished = 0;
-			document.body.style.cursor = "ns-resize";
-			setAutoscroll({
-				active: true,
-				anchorX: e.clientX,
-				anchorY: e.clientY,
-				offsetY: 0
-			});
-			start();
-		};
-		const onPointerMove = (e) => {
-			if (!sim.autoOn) return;
-			sim.autoOffset = e.clientY - useAscensionStore.getState().autoscroll.anchorY;
-		};
-		const suppressMiddle = (e) => {
-			if (e.button !== 1 || ignoresAutoscroll(e.target)) return;
-			e.preventDefault();
-		};
-		const onWindowLeave = () => stopAutoscroll();
-		const pushNudge = (delta) => {
-			const raw = useAscensionStore.getState().target + delta;
-			const excess = raw - clamp01$1(raw);
-			nudge(delta);
-			if (excess !== 0) {
-				feedOverscroll(excess);
-				start();
-			}
-		};
-		let touchY = null;
-		const onTouchStart = (e) => {
-			touchY = e.touches[0]?.clientY ?? null;
-		};
-		const onTouchMove = (e) => {
-			const y = e.touches[0]?.clientY;
-			if (touchY === null || y === void 0) return;
-			if (e.cancelable) e.preventDefault();
-			const delta = (touchY - y) * ASCENSION_CONFIG.touchMultiplier / ASCENSION_CONFIG.totalScrollDistance;
-			pushNudge(delta);
-			touchY = y;
-		};
-		const onTouchEnd = () => {
-			touchY = null;
-		};
-		const onKey = (e) => {
-			if (e.key === "Escape") {
-				stopAutoscroll();
-				return;
-			}
-			if (e.metaKey || e.ctrlKey || e.altKey || isEditable(e.target)) return;
-			switch (e.key) {
-				case "ArrowUp":
-					pushNudge(ASCENSION_CONFIG.arrowStep);
-					break;
-				case "PageUp":
-					pushNudge(ASCENSION_CONFIG.pageStep);
-					break;
-				case "ArrowDown":
-					pushNudge(-ASCENSION_CONFIG.arrowStep);
-					break;
-				case "PageDown":
-					pushNudge(-ASCENSION_CONFIG.pageStep);
-					break;
-				case "Home":
-					setTarget(0);
-					break;
-				case "End":
-					setTarget(1);
-					break;
-				case "d":
-				case "D":
-					toggleDebug();
-					return;
-				default: return;
-			}
-			e.preventDefault();
-		};
-		window.addEventListener("wheel", onWheel, { passive: false });
-		window.addEventListener("touchstart", onTouchStart, { passive: true });
-		window.addEventListener("touchmove", onTouchMove, { passive: false });
-		window.addEventListener("touchend", onTouchEnd);
-		window.addEventListener("touchcancel", onTouchEnd);
-		window.addEventListener("keydown", onKey);
-		window.addEventListener("pointerdown", onPointerDown, { capture: true });
-		window.addEventListener("pointermove", onPointerMove, { passive: true });
-		window.addEventListener("mousedown", suppressMiddle, { capture: true });
-		window.addEventListener("mouseup", suppressMiddle, { capture: true });
-		window.addEventListener("auxclick", suppressMiddle, { capture: true });
-		window.addEventListener("blur", onWindowLeave);
-		document.documentElement.addEventListener("mouseleave", onWindowLeave);
-		return () => {
-			stopAutoscroll();
-			unsubscribe();
-			if (raf) cancelAnimationFrame(raf);
-			sim.active = false;
-			window.removeEventListener("wheel", onWheel);
-			window.removeEventListener("touchstart", onTouchStart);
-			window.removeEventListener("touchmove", onTouchMove);
-			window.removeEventListener("touchend", onTouchEnd);
-			window.removeEventListener("touchcancel", onTouchEnd);
-			window.removeEventListener("keydown", onKey);
-			window.removeEventListener("pointerdown", onPointerDown, { capture: true });
-			window.removeEventListener("pointermove", onPointerMove);
-			window.removeEventListener("mousedown", suppressMiddle, { capture: true });
-			window.removeEventListener("mouseup", suppressMiddle, { capture: true });
-			window.removeEventListener("auxclick", suppressMiddle, { capture: true });
-			window.removeEventListener("blur", onWindowLeave);
-			document.documentElement.removeEventListener("mouseleave", onWindowLeave);
-		};
-	}, []);
-}
-/** Tracks viewport height (offsets are proportional to it). */
-function useViewportHeight() {
-	const [h, setH] = (0, import_react.useState)(() => window.innerHeight);
-	(0, import_react.useEffect)(() => {
-		const onResize = () => setH(window.innerHeight);
-		window.addEventListener("resize", onResize);
-		return () => window.removeEventListener("resize", onResize);
-	}, []);
-	return h;
-}
-/**
-* Runs `apply` with the shared scroll snapshot on mount and after every store
-* write (the controller's one write per frame). Use it to move DOM layers
-* imperatively through refs instead of waiting for a React re-render.
-*/
-function useScrollFrame(apply) {
-	(0, import_react.useLayoutEffect)(() => {
-		apply(useAscensionStore.getState());
-		return useAscensionStore.subscribe(apply);
-	}, [apply]);
-}
-//#endregion
-//#region src/lib/debug/visualSettings.ts
-/** Bumped when defaults change so payloads saved under older defaults are ignored. */
-var VISUAL_STORAGE_KEY = "jbbj.visualSettings.v2";
-/** Pre-approved-defaults storage keys: never read, removed on load and reset. */
-var LEGACY_STORAGE_KEYS = ["jbbj.visualSettings.v1"];
-var VISUAL_DEFAULTS = {
-	chartLineWidth: 4,
-	chartGlowIntensity: 1,
-	timelineLineWidth: 4,
-	timelineTickThickness: 2,
-	timelineMarkerScale: 1,
-	timelineLabelScale: 1,
-	timelineCurrentMarkerScale: 1,
-	logoHoverEnabled: true,
-	logoCrossfadeMs: 0,
-	challengeCardScale: 1,
-	challengeCardSpacing: 60,
-	challengeConnectorLength: 100,
-	challengeCardParallax: .12,
-	livingLogoEnabled: true,
-	livingLogoIntensity: 1,
-	meterThickness: 6,
-	meterHandleSize: 16,
-	meterOpacity: .9,
-	meterUnfilledOpacity: .2
-};
-var VISUAL_SETTING_LIMITS = {
-	chartLineWidth: {
-		min: .5,
-		max: 8,
-		step: .25
-	},
-	chartGlowIntensity: {
-		min: 0,
-		max: 3,
-		step: .05
-	},
-	timelineLineWidth: {
-		min: 1,
-		max: 8,
-		step: .5
-	},
-	timelineTickThickness: {
-		min: 1,
-		max: 6,
-		step: .5
-	},
-	timelineMarkerScale: {
-		min: .5,
-		max: 3,
-		step: .05
-	},
-	timelineLabelScale: {
-		min: .6,
-		max: 2.5,
-		step: .05
-	},
-	timelineCurrentMarkerScale: {
-		min: .5,
-		max: 3,
-		step: .05
-	},
-	logoCrossfadeMs: {
-		min: 0,
-		max: 1e3,
-		step: 25
-	},
-	challengeCardScale: {
-		min: .6,
-		max: 1.6,
-		step: .05
-	},
-	challengeCardSpacing: {
-		min: 0,
-		max: 200,
-		step: 4
-	},
-	challengeConnectorLength: {
-		min: 8,
-		max: 240,
-		step: 4
-	},
-	challengeCardParallax: {
-		min: 0,
-		max: .4,
-		step: .01
-	},
-	livingLogoIntensity: {
-		min: 0,
-		max: 2,
-		step: .05
-	},
-	meterThickness: {
-		min: 3,
-		max: 16,
-		step: 1
-	},
-	meterHandleSize: {
-		min: 10,
-		max: 36,
-		step: 1
-	},
-	meterOpacity: {
-		min: .2,
-		max: 1,
-		step: .05
-	},
-	meterUnfilledOpacity: {
-		min: 0,
-		max: 1,
-		step: .05
-	}
-};
-var NUMERIC_KEYS = Object.keys(VISUAL_SETTING_LIMITS);
-/** Clamp to range and snap to the step grid (anchored at min); non-finite falls back. */
-function normalizeNumber(key, value) {
-	const { min, max, step } = VISUAL_SETTING_LIMITS[key];
-	if (typeof value !== "number" || !Number.isFinite(value)) return VISUAL_DEFAULTS[key];
-	const snapped = min + Math.round((Math.min(Math.max(value, min), max) - min) / step) * step;
-	return Number(Math.min(Math.max(snapped, min), max).toFixed(6));
-}
-function normalizeValue(key, value) {
-	if (key === "logoHoverEnabled" || key === "livingLogoEnabled") return typeof value === "boolean" ? value : VISUAL_DEFAULTS[key];
-	return normalizeNumber(key, value);
-}
-function getStorage() {
-	try {
-		return typeof localStorage === "undefined" ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
-function clearLegacy() {
-	try {
-		for (const key of LEGACY_STORAGE_KEYS) getStorage()?.removeItem(key);
-	} catch {}
-}
-function loadSettings() {
-	const settings = { ...VISUAL_DEFAULTS };
-	clearLegacy();
-	try {
-		const raw = getStorage()?.getItem(VISUAL_STORAGE_KEY);
-		if (!raw) return settings;
-		const parsed = JSON.parse(raw);
-		if (typeof parsed !== "object" || parsed === null) return settings;
-		const record = parsed;
-		for (const key of NUMERIC_KEYS) if (key in record) settings[key] = normalizeNumber(key, record[key]);
-		if ("logoHoverEnabled" in record) settings.logoHoverEnabled = normalizeValue("logoHoverEnabled", record.logoHoverEnabled);
-		if ("livingLogoEnabled" in record) settings.livingLogoEnabled = normalizeValue("livingLogoEnabled", record.livingLogoEnabled);
-	} catch {
-		return { ...VISUAL_DEFAULTS };
-	}
-	return settings;
-}
-function pickSettings(state) {
-	return {
-		chartLineWidth: state.chartLineWidth,
-		chartGlowIntensity: state.chartGlowIntensity,
-		timelineLineWidth: state.timelineLineWidth,
-		timelineTickThickness: state.timelineTickThickness,
-		timelineMarkerScale: state.timelineMarkerScale,
-		timelineLabelScale: state.timelineLabelScale,
-		timelineCurrentMarkerScale: state.timelineCurrentMarkerScale,
-		logoHoverEnabled: state.logoHoverEnabled,
-		logoCrossfadeMs: state.logoCrossfadeMs,
-		challengeCardScale: state.challengeCardScale,
-		challengeCardSpacing: state.challengeCardSpacing,
-		challengeConnectorLength: state.challengeConnectorLength,
-		challengeCardParallax: state.challengeCardParallax,
-		livingLogoEnabled: state.livingLogoEnabled,
-		livingLogoIntensity: state.livingLogoIntensity,
-		meterThickness: state.meterThickness,
-		meterHandleSize: state.meterHandleSize,
-		meterOpacity: state.meterOpacity,
-		meterUnfilledOpacity: state.meterUnfilledOpacity
-	};
-}
-function persist(settings) {
-	try {
-		getStorage()?.setItem(VISUAL_STORAGE_KEY, JSON.stringify(settings));
-	} catch {}
-}
-function clearPersisted() {
-	try {
-		getStorage()?.removeItem(VISUAL_STORAGE_KEY);
-		for (const key of LEGACY_STORAGE_KEYS) getStorage()?.removeItem(key);
-	} catch {}
-}
-/** Selector-friendly: useVisualSettings((s) => s.chartLineWidth). */
-var useVisualSettings = create((set, get) => ({
-	...loadSettings(),
-	setSetting: (key, value) => {
-		set({ [key]: normalizeValue(key, value) });
-		persist(pickSettings(get()));
-	},
-	reset: () => {
-		set({ ...VISUAL_DEFAULTS });
-		clearPersisted();
-	}
-}));
-function setVisualSetting(key, value) {
-	useVisualSettings.getState().setSetting(key, value);
-}
-function resetVisualSettings() {
-	useVisualSettings.getState().reset();
-}
-//#endregion
-//#region src/components/ascension/ChallengePreviewCard.tsx
-/** A pointer that travelled further than this between down and up is a drag, not a click. */
-var DRAG_PX = 6;
-var STATUS_CLASS = {
-	locked: "text-foreground/60",
-	unlocked: "status-open",
-	completed: "status-completed",
-	expired: "status-expired"
-};
-function StatusBadge$2({ status, compact }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		"data-testid": "preview-status",
-		className: cn("status-pill shrink-0 whitespace-nowrap", compact ? "gap-1 px-1.5 py-0 text-[8px] tracking-[0.12em]" : "gap-1.5 px-2.5 py-0.5 text-[10px] tracking-[0.14em]", STATUS_CLASS[status]),
-		children: PREVIEW_STATUS_LABELS[status]
-	});
-}
-/**
-* Click-to-play proof video. The <video> is not mounted (no network load)
-* until the user presses the play button; the poster is a gradient and only
-* the centered button captures pointer events, so the rest of the media area
-* still reaches the card's select button.
-*/
-function VideoMedia({ entry, url, height, compact, base }) {
-	const [playing, setPlaying] = (0, import_react.useState)(false);
-	const videoRef = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		if (!playing) return;
-		videoRef.current?.play().catch(() => {});
-	}, [playing]);
-	if (playing) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "preview-media",
-		className: cn(base, "pointer-events-auto bg-background/60"),
-		style: { height },
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("video", {
-			ref: videoRef,
-			"data-testid": "preview-video",
-			"data-ocid": `timeline.video.${entry.kind}.${entry.index}`,
-			src: url,
-			controls: true,
-			playsInline: true,
-			preload: "auto",
-			"aria-label": `Proof video: ${entry.title}`,
-			className: "h-full w-full object-contain"
-		})
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "preview-media",
-		className: cn(base, "pointer-events-none flex items-center justify-center bg-gradient-to-br from-primary/25 via-accent/15 to-card/20"),
-		style: { height },
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			"data-testid": "preview-video-play",
-			"data-ocid": `timeline.video_play_button.${entry.kind}.${entry.index}`,
-			"aria-label": "Play video",
-			onPointerDown: (e) => e.stopPropagation(),
-			onClick: (e) => {
-				e.stopPropagation();
-				setPlaying(true);
-			},
-			className: cn("pointer-events-auto relative z-20 flex items-center justify-center rounded-full border border-primary/60 bg-background/70 text-foreground shadow-subtle backdrop-blur-sm transition-transform duration-200 ease-out hover:scale-110 hover:bg-primary hover:text-primary-foreground focus-visible:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none", compact ? "h-10 w-10" : "h-14 w-14"),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
-				className: cn("translate-x-px", compact ? "h-4 w-4" : "h-6 w-6"),
-				fill: "currentColor",
-				"aria-hidden": "true"
-			})
-		})
-	});
-}
-/** Fixed-aspect media box: the single proof video or image. Callers only render it with media. */
-function CardMedia({ entry, media, height, compact }) {
-	const base = "relative z-10 w-full shrink-0 overflow-hidden";
-	if (media.kind === "embed") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "preview-media",
-		"data-ocid": `timeline.embed.${entry.kind}.${entry.index}`,
-		className: cn(base, "pointer-events-none flex items-center justify-center bg-gradient-to-br from-primary/25 via-accent/15 to-card/20"),
-		style: { height },
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			"aria-hidden": "true",
-			className: cn("flex items-center justify-center rounded-full border border-primary/60 bg-background/70 text-foreground shadow-subtle backdrop-blur-sm", compact ? "h-10 w-10" : "h-14 w-14"),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
-				className: cn("translate-x-px", compact ? "h-4 w-4" : "h-6 w-6"),
-				fill: "currentColor"
-			})
-		})
-	});
-	if (media.kind === "video") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VideoMedia, {
-		entry,
-		url: media.url,
-		height,
-		compact,
-		base
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "preview-media",
-		className: cn(base, "pointer-events-none bg-background/40"),
-		style: { height },
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-			"data-testid": "preview-image",
-			src: media.url,
-			alt: "",
-			loading: "lazy",
-			decoding: "async",
-			draggable: false,
-			className: "h-full w-full object-cover"
-		})
-	});
-}
-/**
-* One feed post on the timeline. The stretched button underneath is the click
-* and keyboard target (details popup); media sits above it so video controls
-* never open the popup, while text and images are pointer-transparent so a
-* click on the card body reaches the button.
-*/
-function ChallengePreviewCard({ entry, status, metrics, height, top, left, selected, onSelect, onKeyboardFocus }) {
-	const down = (0, import_react.useRef)(null);
-	const { compact } = metrics;
-	const creator = entryCreator(entry);
-	const statusLabel = PREVIEW_STATUS_LABELS[status];
-	const media = entryThumb(entry);
-	const cardHeight = height ?? (media ? metrics.height : metrics.heightNoMedia);
-	const onPointerDown = (e) => {
-		down.current = {
-			x: e.clientX,
-			y: e.clientY
-		};
-	};
-	const onClick = (e) => {
-		const start = down.current;
-		down.current = null;
-		if (e.detail !== 0 && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_PX) return;
-		onSelect(entry.id);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("article", {
-		"data-timeline-card": "",
-		"data-status": status,
-		className: cn("glass-panel group pointer-events-auto absolute flex flex-col overflow-hidden rounded-xl !bg-card/35 text-left shadow-subtle transition-smooth", "border-primary/30 hover:border-primary/60", selected ? "z-20 border-accent/80 ring-1 ring-accent" : "z-10 hover:z-20", status === "expired" && "opacity-80"),
-		style: {
-			top,
-			left,
-			width: metrics.width,
-			height: cardHeight
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				"data-testid": `challenge-marker-${entry.id}`,
-				"data-timeline-card": "",
-				"data-ocid": `timeline.map_marker.${entry.kind}.${entry.index}`,
-				"data-status": status,
-				"aria-label": entry.kind === "post" ? `${entryLabel(entry)}: ${entry.title}, posted at ${formatMcShort(entry.mc)}` : `${entryLabel(entry)}: ${entry.title}, ${statusLabel}, target ${formatMcShort(entry.mc)}`,
-				"aria-pressed": selected,
-				onPointerDown,
-				onClick,
-				onFocus: (e) => {
-					if (e.currentTarget.matches(":focus-visible")) onKeyboardFocus(entry.mc);
-				},
-				className: "absolute inset-0 z-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: cn("pointer-events-none relative z-10 flex shrink-0 items-center gap-2", compact ? "px-2.5" : "px-4"),
-				style: { height: metrics.headerHeight },
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"aria-hidden": "true",
-						className: cn("flex shrink-0 items-center justify-center rounded-full bg-primary/25 font-display font-semibold uppercase text-foreground", compact ? "h-5 w-5 text-[10px]" : "h-7 w-7 text-xs"),
-						children: creator.slice(0, 1)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "min-w-0 flex-1",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: cn("block truncate font-body font-semibold text-foreground", compact ? "text-[11px] leading-[14px]" : "text-[13px] leading-[16px]", creator === "JBBJ" && "tracking-wider"),
-							children: creator
-						}), !compact && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "block truncate text-[10px] leading-[13px] text-muted-foreground",
-							children: entryLabel(entry)
-						})]
-					}),
-					entry.kind !== "post" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusBadge$2, {
-						status,
-						compact
-					})
-				]
-			}),
-			media && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardMedia, {
-				entry,
-				media,
-				height: metrics.mediaHeight,
-				compact
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: cn("pointer-events-none relative z-10 flex min-h-0 flex-col overflow-hidden", compact ? "gap-[3px] px-2.5 py-2" : "gap-1 px-4 py-3"),
-				style: { height: metrics.bodyHeight },
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: cn("line-clamp-2 shrink-0 break-words font-display italic text-foreground", compact ? "text-[15px] leading-[18px]" : "text-[17px] leading-[22px]"),
-						children: entry.title
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: cn("line-clamp-3 min-h-0 break-words text-muted-foreground", compact ? "text-[11px] leading-[14px]" : "text-[13px] leading-[18px]"),
-						children: entryDescription(entry)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: cn("flex shrink-0 items-baseline gap-2", compact ? "h-4" : "mt-1 h-5"),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "label-cine text-[9px] tracking-[0.2em] text-muted-foreground",
-							children: entry.kind === "post" ? "Posted at" : "Target"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: cn("truncate font-mono font-semibold tabular-nums text-foreground", compact ? "text-[11px]" : "text-sm"),
-							children: formatMcFull(entry.mc)
-						})]
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "absolute bottom-2 right-2 z-30",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EntryAdminControls, {
-					entry,
-					variant: "card"
-				})
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/ascension/ChallengeMarker.tsx
-function StarGlyph({ className, style }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-		viewBox: "0 0 24 24",
-		"aria-hidden": "true",
-		className,
-		style,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-			fill: "currentColor",
-			d: "M12 0c.6 6.5 5.5 11.4 12 12-6.5.6-11.4 5.5-12 12-.6-6.5-5.5-11.4-12-12C6.5 11.4 11.4 6.5 12 0Z"
-		})
-	});
-}
-/** Ring dot (open / locked) or permanent star (completed). */
-function MarkerGlyph({ completed, selected, scale = 1 }) {
-	return completed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StarGlyph, {
-		className: cn("text-star star-glow transition-smooth group-hover:scale-125 group-focus-visible:scale-125", selected && "scale-125"),
-		style: {
-			width: 24 * scale,
-			height: 24 * scale
-		}
-	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: cn("block rounded-full border border-foreground/70 bg-background transition-smooth group-hover:scale-150 group-hover:border-foreground group-focus-visible:scale-150", selected && "scale-150 border-accent"),
-		style: {
-			width: 10 * scale,
-			height: 10 * scale
-		}
-	});
-}
-/**
-* Straight diagonal connector from the milestone on the rail (x=0) to the
-* attachment dot at the card edge (x=±offset, card centre). It lives in the
-* (parallax) cards layer, so the rail end is re-derived every frame from the
-* scroll snapshot: the card end follows the card, the rail end stays on the
-* milestone. One segment with butt caps: nothing extends past either centre.
-*/
-function ChallengeConnector({ placed, parallax, totalLength, completed, selected }) {
-	const pathRef = (0, import_react.useRef)(null);
-	const s = placed.side === "left" ? -1 : 1;
-	const e = placed.offset;
-	const depth = 1 + parallax;
-	const centre = placed.top + placed.height / 2;
-	useScrollFrame((0, import_react.useCallback)((state) => {
-		const path = pathRef.current;
-		if (!path) return;
-		const reading = (1 - state.progress) * totalLength;
-		const dy = placed.y + parallax * reading - depth * centre;
-		path.setAttribute("d", `M0 ${dy.toFixed(2)}L${s * e} 0`);
-	}, [
-		placed.y,
-		parallax,
-		totalLength,
-		depth,
-		centre,
-		e,
-		s
-	]));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-		"aria-hidden": "true",
-		width: "1",
-		height: "1",
-		"data-testid": `challenge-connector-${placed.id}`,
-		className: cn("pointer-events-none absolute left-0 z-0 overflow-visible transition-colors", selected ? "text-accent" : completed ? "text-star/60" : "text-foreground/35"),
-		style: { top: depth * centre },
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-			ref: pathRef,
-			fill: "none",
-			stroke: "currentColor",
-			strokeWidth: 1,
-			strokeLinecap: "butt",
-			strokeLinejoin: "miter"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-			cx: s * e,
-			cy: 0,
-			r: 2,
-			fill: "currentColor"
-		})]
-	});
-}
-/** Rail glyph at the exact milestone y. The card is the keyboard target. */
-function ChallengeGlyph({ entry, y, selected, onSelect }) {
-	const markerScale = useVisualSettings((s) => s.timelineMarkerScale);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		tabIndex: -1,
-		"aria-hidden": "true",
-		"data-testid": `marker-glyph-${entry.id}`,
-		"data-ocid": `timeline.glyph.${entry.kind}.${entry.index}`,
-		onClick: () => onSelect(entry.id),
-		className: "group pointer-events-auto absolute left-0 z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none",
-		style: { top: y },
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MarkerGlyph, {
-			completed: entry.completed,
-			selected,
-			scale: markerScale
-		})
-	});
-}
-/** The preview card, positioned in the parallax cards layer. */
-function ChallengeCard({ entry, placed, metrics, parallax, currentMc, selected, onSelect, onKeyboardFocus }) {
-	const centre = (placed.top + placed.height / 2) * (1 + parallax);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengePreviewCard, {
-		entry,
-		status: entryPreviewStatus(entry, currentMc),
-		metrics,
-		height: placed.height,
-		top: centre - placed.height / 2,
-		left: placed.side === "left" ? -(placed.offset + metrics.width) : placed.offset,
-		selected,
-		onSelect,
-		onKeyboardFocus
-	});
-}
-//#endregion
 //#region src/components/ascension/ChallengeDetailsModal.tsx
 /** Same rule as the timeline cards. */
 function resolveStatus(entry, pledge, liveMc) {
@@ -62641,7 +67676,7 @@ function Stat({ label, children }) {
 	});
 }
 /** Blocks wheel/touch input from reaching the window-level scroll engine. */
-function useIsolateScrollInput$1(active) {
+function useIsolateScrollInput(active) {
 	(0, import_react.useEffect)(() => {
 		if (!active) return;
 		const stop = (e) => e.stopPropagation();
@@ -62794,7 +67829,7 @@ function ChallengeDetailsModal({ entry, liveMc, onClose }) {
 	const lastEntry = (0, import_react.useRef)(null);
 	if (entry) lastEntry.current = entry;
 	const shown = entry ?? lastEntry.current;
-	useIsolateScrollInput$1(open);
+	useIsolateScrollInput(open);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
 		open,
 		onOpenChange: (next) => !next && onClose(),
@@ -63045,3329 +68080,278 @@ function ModalBody({ entry, liveMc }) {
 	] });
 }
 //#endregion
-//#region src/lib/sperm/spermSettings.ts
-var clampRange = (value, min, max) => Number.isFinite(value) ? Math.min(Math.max(value, min), max) : min;
-var SPERM_SETTING_LIMITS = {
-	densityMultiplier: [.1, 2],
-	population: [0, 2],
-	swimSpeed: [0, 3],
-	sizeScale: [.4, 2.5],
-	parallaxStrength: [0, 2]
-};
-var defaults = () => ({
-	densityMultiplier: 1,
-	populations: {
-		far: 1,
-		mid: .7
-	},
-	swimSpeed: .6,
-	sizeScale: 1,
-	parallaxStrength: 1,
-	paused: false
-});
-var useSpermSettings = create((set) => ({
-	...defaults(),
-	visibleCount: {
-		far: 0,
-		mid: 0,
-		total: 0
-	},
-	fps: 0,
-	setDensityMultiplier: (value) => set({ densityMultiplier: clampRange(value, ...SPERM_SETTING_LIMITS.densityMultiplier) }),
-	setPopulation: (layer, value) => set((s) => ({ populations: {
-		...s.populations,
-		[layer]: clampRange(value, ...SPERM_SETTING_LIMITS.population)
-	} })),
-	setSwimSpeed: (value) => set({ swimSpeed: clampRange(value, ...SPERM_SETTING_LIMITS.swimSpeed) }),
-	setSizeScale: (value) => set({ sizeScale: clampRange(value, ...SPERM_SETTING_LIMITS.sizeScale) }),
-	setParallaxStrength: (value) => set({ parallaxStrength: clampRange(value, ...SPERM_SETTING_LIMITS.parallaxStrength) }),
-	setPaused: (value) => set({ paused: value }),
-	togglePaused: () => set((s) => ({ paused: !s.paused })),
-	setReadouts: (visibleCount, fps) => set({
-		visibleCount: {
-			far: visibleCount.far,
-			mid: visibleCount.mid,
-			total: visibleCount.total
-		},
-		fps
-	}),
-	reset: () => set(defaults())
-}));
-//#endregion
-//#region src/components/ascension/sperm/spermPointer.ts
-/**
-* Module-level cursor state for swimmer attraction. No React state: the swim
-* scenes read it every frame inside their existing useFrame loop. Listeners are
-* passive, never call preventDefault and never capture the pointer, so
-* scrolling, clicks and hover are untouched.
-*
-* The OS prefers-reduced-motion setting is intentionally ignored here by
-* explicit product request (the user reported zero cursor response). Touch and
-* pen input is ignored so touch-only devices never attract.
-*/
-var spermPointer = {
-	/** Last known cursor position in viewport (client) CSS px. */
-	x: 0,
-	y: 0,
-	/** True while a fine (mouse) pointer is inside the window. */
-	active: false
-};
-/**
-* Live attraction state mirrored for the debug overlay. SpermField writes it
-* every frame: `enabled` is whether the pointer listeners are attached,
-* `strength` the eased 0..1 value and uCursorX/Y the layer-space cursor that
-* is fed to the shader.
-*/
-var spermAttractDebug = {
-	enabled: false,
-	strength: 0,
-	uCursorX: 0,
-	uCursorY: 0
-};
-/** Time constant (s) of the cursor smoothing that makes swimmers trail it. */
-var CURSOR_FOLLOW_SECONDS = .09;
-var EASE_IN_SECONDS = .25;
-var EASE_OUT_SECONDS = .8;
-var users = 0;
-var detach = null;
-function onMove(e) {
-	if (e.pointerType === "touch" || e.pointerType === "pen") return;
-	spermPointer.x = e.clientX;
-	spermPointer.y = e.clientY;
-	spermPointer.active = true;
-}
-function onLeave() {
-	spermPointer.active = false;
-}
-function onOut(e) {
-	if (e.relatedTarget !== null) return;
-	const edge = 1;
-	if (e.clientX <= edge || e.clientY <= edge || e.clientX >= window.innerWidth - edge || e.clientY >= window.innerHeight - edge) spermPointer.active = false;
-}
-function install() {
-	window.addEventListener("pointermove", onMove, { passive: true });
-	window.addEventListener("pointerout", onOut, { passive: true });
-	window.addEventListener("pointerleave", onLeave, { passive: true });
-	window.addEventListener("blur", onLeave, { passive: true });
-	document.documentElement.addEventListener("pointerleave", onLeave, { passive: true });
-	return () => {
-		window.removeEventListener("pointermove", onMove);
-		window.removeEventListener("pointerout", onOut);
-		window.removeEventListener("pointerleave", onLeave);
-		window.removeEventListener("blur", onLeave);
-		document.documentElement.removeEventListener("pointerleave", onLeave);
-		spermPointer.active = false;
-	};
-}
-/**
-* Registers one shared listener set (ref-counted across canvases). Returns the
-* teardown function; the listeners are removed when the last user detaches.
-*/
-function attachSpermPointer() {
-	if (users === 0) detach = install();
-	users++;
-	let released = false;
-	return () => {
-		if (released) return;
-		released = true;
-		users--;
-		if (users === 0 && detach) {
-			detach();
-			detach = null;
-		}
-	};
-}
-/** True while at least one canvas keeps the pointer listeners attached. */
-function isSpermPointerAttached() {
-	return users > 0;
-}
-/** Eases a per-scene attraction strength toward 1 (cursor present) or 0. */
-function easePointerStrength(current, enabled, dt) {
-	const target = enabled && spermPointer.active ? 1 : 0;
-	const tau = target > current ? EASE_IN_SECONDS : EASE_OUT_SECONDS;
-	const next = current + (target - current) * (1 - Math.exp(-dt / tau));
-	return target === 0 && next < .001 ? 0 : next;
-}
-//#endregion
-//#region src/components/ascension/DebugOverlay.tsx
-/** Keep wheel/touch/pointer/key input inside the panel so the scroll engine ignores it. */
-var stop = (e) => e.stopPropagation();
-var LIMITS = SPERM_SETTING_LIMITS;
-var LAYERS = ["far", "mid"];
-function SliderRow({ id, label, value, min, max, step, onChange, format }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		htmlFor: id,
-		className: "mb-1 flex justify-between gap-4",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "text-muted-foreground",
-			children: label
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("output", {
-			"data-testid": `${id}-value`,
-			className: "text-foreground tabular-nums",
-			children: format ? format(value) : value.toFixed(2)
-		})]
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-		id,
-		type: "range",
-		"data-testid": id,
-		"data-ocid": `${id.replace(/^debug-/, "debug.").replace(/-/g, "_")}.input`,
-		min,
-		max,
-		step,
-		value,
-		onChange: (e) => onChange(Number(e.target.value)),
-		className: "h-5 w-full cursor-pointer accent-accent"
-	})] });
-}
-function SwimmerControls() {
-	const density = useSpermSettings((s) => s.densityMultiplier);
-	const setDensity = useSpermSettings((s) => s.setDensityMultiplier);
-	const far = useSpermSettings((s) => s.populations.far);
-	const mid = useSpermSettings((s) => s.populations.mid);
-	const setPopulation = useSpermSettings((s) => s.setPopulation);
-	const speed = useSpermSettings((s) => s.swimSpeed);
-	const setSpeed = useSpermSettings((s) => s.setSwimSpeed);
-	const size = useSpermSettings((s) => s.sizeScale);
-	const setSize = useSpermSettings((s) => s.setSizeScale);
-	const parallax = useSpermSettings((s) => s.parallaxStrength);
-	const setParallax = useSpermSettings((s) => s.setParallaxStrength);
-	const paused = useSpermSettings((s) => s.paused);
-	const togglePaused = useSpermSettings((s) => s.togglePaused);
-	const reset = useSpermSettings((s) => s.reset);
-	const populations = {
-		far,
-		mid
-	};
-	const [popMin, popMax] = LIMITS.population;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "space-y-2",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
-				id: "debug-sperm-density",
-				label: "total density",
-				value: density,
-				min: LIMITS.densityMultiplier[0],
-				max: LIMITS.densityMultiplier[1],
-				step: .05,
-				onChange: setDensity
-			}),
-			LAYERS.map((layer) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
-				id: `debug-sperm-pop-${layer}`,
-				label: `${layer} population`,
-				value: populations[layer],
-				min: popMin,
-				max: popMax,
-				step: .05,
-				onChange: (v) => setPopulation(layer, v)
-			}, layer)),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
-				id: "debug-sperm-speed",
-				label: "swim speed",
-				value: speed,
-				min: LIMITS.swimSpeed[0],
-				max: LIMITS.swimSpeed[1],
-				step: .05,
-				onChange: setSpeed
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
-				id: "debug-sperm-size",
-				label: "swimmer size",
-				value: size,
-				min: LIMITS.sizeScale[0],
-				max: LIMITS.sizeScale[1],
-				step: .05,
-				onChange: setSize
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
-				id: "debug-sperm-parallax",
-				label: "parallax strength",
-				value: parallax,
-				min: LIMITS.parallaxStrength[0],
-				max: LIMITS.parallaxStrength[1],
-				step: .05,
-				onChange: setParallax
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex gap-2 pt-1",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					onClick: togglePaused,
-					"aria-pressed": paused,
-					"data-testid": "debug-sperm-pause",
-					"data-ocid": "debug.sperm_pause.toggle",
-					className: cn("h-7 flex-1 rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", paused ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
-					children: paused ? "Resume" : "Pause"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					onClick: reset,
-					"data-testid": "debug-sperm-reset",
-					"data-ocid": "debug.sperm_reset.button",
-					className: "h-7 flex-1 rounded-sm border border-foreground/15 px-2 uppercase tracking-[0.15em] text-muted-foreground outline-none transition-smooth hover:border-foreground/40 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-					children: "Reset"
-				})]
-			})
-		]
-	});
-}
-function CountReadout({ label, testId, layer }) {
-	const count = useSpermSettings((s) => s.visibleCount[layer]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "flex justify-between gap-4",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
-			className: "text-muted-foreground",
-			children: label
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
-			"data-testid": testId,
-			className: "text-foreground tabular-nums",
-			children: count
-		})]
-	});
-}
-function FpsReadout() {
-	const fps = useSpermSettings((s) => s.fps);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "flex justify-between gap-4",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
-			className: "text-muted-foreground",
-			children: "fps"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
-			"data-testid": "debug-sperm-fps",
-			className: "text-foreground tabular-nums",
-			children: Math.round(fps)
-		})]
-	});
-}
-function SwimmerSection() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		"aria-labelledby": "debug-swimmers-heading",
-		"data-testid": "debug-swimmers",
-		"data-ocid": "debug.swimmers.section",
-		className: "mt-4 border-t border-border pt-3",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				id: "debug-swimmers-heading",
-				className: "mb-2 uppercase tracking-[0.2em] text-accent",
-				children: "Swimmers"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SwimmerControls, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dl", {
-				className: "mt-3 space-y-1 border-t border-border pt-3",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CountReadout, {
-						label: "visible",
-						testId: "debug-sperm-count",
-						layer: "total"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CountReadout, {
-						label: "· far",
-						testId: "debug-sperm-count-far",
-						layer: "far"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CountReadout, {
-						label: "· mid",
-						testId: "debug-sperm-count-mid",
-						layer: "mid"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FpsReadout, {})
-				]
-			})
-		]
-	});
-}
-var fmtPx = (v) => `${v.toFixed(2)} px`;
-var fmtX = (v) => `${v.toFixed(2)}x`;
-var fmtInt = (v) => `${Math.round(v)} px`;
-var fmtMs = (v) => `${Math.round(v)} ms`;
-var fmtPercent = (v) => `${Math.round(v * 100)}%`;
-/** Restores visual settings, aquarium settings and the Parallax X multiplier. */
-function resetAllDebugSettings() {
-	resetVisualSettings();
-	useSpermSettings.getState().reset();
-	useAscensionStore.getState().setParallaxMultiplier(ASCENSION_CONFIG.parallaxMultiplier);
-}
-function VisualSlider({ id, label, settingKey, format }) {
-	const value = useVisualSettings((s) => s[settingKey]);
-	const { min, max, step } = VISUAL_SETTING_LIMITS[settingKey];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SliderRow, {
-		id,
-		label,
-		value,
-		min,
-		max,
-		step,
-		format,
-		onChange: (v) => setVisualSetting(settingKey, v)
-	});
-}
-function VisualGroup({ id, title, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		"aria-labelledby": `${id}-heading`,
-		"data-testid": id,
-		"data-ocid": `${id.replace(/^debug-/, "debug.").replace(/-/g, "_")}.section`,
-		className: "mt-4 border-t border-border pt-3",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			id: `${id}-heading`,
-			className: "mb-2 uppercase tracking-[0.2em] text-accent",
-			children: title
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "space-y-2",
-			children
-		})]
-	});
-}
-function LogoHoverToggle() {
-	const enabled = useVisualSettings((s) => s.logoHoverEnabled);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		onClick: () => setVisualSetting("logoHoverEnabled", !enabled),
-		"aria-pressed": enabled,
-		"data-testid": "debug-logo-hover",
-		"data-ocid": "debug.logo_hover.toggle",
-		className: cn("flex h-7 w-full items-center justify-between gap-2 rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", enabled ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "truncate",
-			children: "Enable Inflated Logo Hover"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			"data-testid": "debug-logo-hover-state",
-			children: enabled ? "ON" : "OFF"
-		})]
-	});
-}
-function LivingLogoToggle() {
-	const enabled = useVisualSettings((s) => s.livingLogoEnabled);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		onClick: () => setVisualSetting("livingLogoEnabled", !enabled),
-		"aria-pressed": enabled,
-		"data-testid": "debug-living-logo",
-		"data-ocid": "debug.living_logo.toggle",
-		className: cn("flex h-7 w-full items-center justify-between gap-2 rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", enabled ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "truncate",
-			children: "Living Logo Animation"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			"data-testid": "debug-living-logo-state",
-			children: enabled ? "ON" : "OFF"
-		})]
-	});
-}
-function VisualSettingsSections() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
-			id: "debug-visual-chart",
-			title: "30-DAY CHART",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-				id: "debug-chart-line-width",
-				label: "Chart line width",
-				settingKey: "chartLineWidth",
-				format: fmtPx
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-				id: "debug-chart-glow",
-				label: "Chart glow intensity",
-				settingKey: "chartGlowIntensity",
-				format: fmtX
-			})]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
-			id: "debug-visual-timeline",
-			title: "MAIN ERECTION TIMELINE",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-timeline-line-width",
-					label: "Timeline line width",
-					settingKey: "timelineLineWidth",
-					format: fmtPx
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-timeline-tick",
-					label: "Tick thickness",
-					settingKey: "timelineTickThickness",
-					format: fmtPx
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-timeline-marker-scale",
-					label: "Milestone dot/star size",
-					settingKey: "timelineMarkerScale",
-					format: fmtX
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-timeline-label-scale",
-					label: "Timeline label font size",
-					settingKey: "timelineLabelScale",
-					format: fmtX
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-timeline-current-scale",
-					label: "Current-level marker size",
-					settingKey: "timelineCurrentMarkerScale",
-					format: fmtX
-				})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
-			id: "debug-visual-challenge-cards",
-			title: "Challenge cards",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-challenge-card-scale",
-					label: "Card scale",
-					settingKey: "challengeCardScale",
-					format: fmtX
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-challenge-card-spacing",
-					label: "Card spacing",
-					settingKey: "challengeCardSpacing",
-					format: fmtInt
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-challenge-connector-length",
-					label: "Connector length",
-					settingKey: "challengeConnectorLength",
-					format: fmtInt
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-challenge-card-parallax",
-					label: "Card parallax",
-					settingKey: "challengeCardParallax",
-					format: fmtX
-				})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
-			id: "debug-visual-logo",
-			title: "INFLATED LOGO",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogoHoverToggle, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-logo-crossfade",
-					label: "Logo Crossfade Duration",
-					settingKey: "logoCrossfadeMs",
-					format: fmtMs
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LivingLogoToggle, {}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-living-logo-intensity",
-					label: "Living Logo Motion Intensity",
-					settingKey: "livingLogoIntensity",
-					format: fmtX
-				})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(VisualGroup, {
-			id: "debug-visual-erection-meter",
-			title: "Erection meter",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-meter-thickness",
-					label: "Track thickness",
-					settingKey: "meterThickness",
-					format: fmtInt
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-meter-handle-size",
-					label: "Handle size",
-					settingKey: "meterHandleSize",
-					format: fmtInt
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-meter-opacity",
-					label: "Meter opacity",
-					settingKey: "meterOpacity",
-					format: fmtX
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSlider, {
-					id: "debug-meter-unfilled-opacity",
-					label: "Unfilled Track Opacity",
-					settingKey: "meterUnfilledOpacity",
-					format: fmtPercent
-				})
-			]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			onClick: resetAllDebugSettings,
-			"data-testid": "debug-reset-visual",
-			"data-ocid": "debug.reset_visual.button",
-			className: "mt-4 h-7 w-full rounded-sm border border-foreground/15 px-2 uppercase tracking-[0.15em] text-muted-foreground outline-none transition-smooth hover:border-foreground/40 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring",
-			children: "Reset to Defaults"
-		})
-	] });
-}
-var DIAG_INTERVAL_MS = 100;
-var EXAGGERATED_BLUR = 4;
-var f = (n, digits = 3) => n.toFixed(digits);
-/** Reads every live source outside React's render path; only this section re-renders at ~10Hz. */
-function readDiagnostics() {
-	const s = useAscensionStore.getState();
-	const vh = window.innerHeight;
-	const pxPerSec = progressVelocityToPxPerSec(s.velocity, vh);
-	const effectiveBlur = s.blur * ASCENSION_CONFIG.timelineBlurPx * s.blurBoost;
-	const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-	const coarse = window.matchMedia("(pointer: coarse)").matches;
-	return [
-		[
-			"wheel deltaY",
-			"diag-wheel-delta-y",
-			f(s.lastWheel.deltaY, 2)
-		],
-		[
-			"wheel deltaMode",
-			"diag-wheel-delta-mode",
-			String(s.lastWheel.deltaMode)
-		],
-		[
-			"wheel px",
-			"diag-wheel-px",
-			f(s.lastWheel.px, 2)
-		],
-		[
-			"target",
-			"diag-target",
-			f(s.target, 5)
-		],
-		[
-			"animated progress",
-			"diag-progress",
-			f(s.progress, 5)
-		],
-		[
-			"target - progress",
-			"diag-lead",
-			f(s.target - s.progress, 5)
-		],
-		[
-			"velocity (progress/s)",
-			"diag-velocity",
-			f(s.velocity, 4)
-		],
-		[
-			"velocity (px/s)",
-			"diag-velocity-px",
-			f(pxPerSec, 1)
-		],
-		[
-			"cursor x, y",
-			"diag-cursor",
-			`${f(spermPointer.x, 0)}, ${f(spermPointer.y, 0)}`
-		],
-		[
-			"cursor active",
-			"diag-cursor-active",
-			String(spermPointer.active)
-		],
-		[
-			"uCursor x, y",
-			"diag-ucursor",
-			`${f(spermAttractDebug.uCursorX, 1)}, ${f(spermAttractDebug.uCursorY, 1)}`
-		],
-		[
-			"attract strength",
-			"diag-attract-strength",
-			f(spermAttractDebug.strength)
-		],
-		[
-			"attracted swimmers",
-			"diag-attracted",
-			String(s.attractedCount)
-		],
-		[
-			"blur strength (0..1)",
-			"diag-blur",
-			f(s.blur)
-		],
-		[
-			"blur boost",
-			"diag-blur-boost",
-			`${f(s.blurBoost, 1)}x`
-		],
-		[
-			"effective blur px",
-			"diag-blur-px",
-			f(effectiveBlur, 2)
-		],
-		[
-			"autoscroll active",
-			"diag-autoscroll",
-			String(s.autoscroll.active)
-		],
-		[
-			"autoscroll offsetY",
-			"diag-autoscroll-offset",
-			f(s.autoscroll.offsetY, 1)
-		],
-		[
-			"prefers-reduced-motion",
-			"diag-reduced-motion",
-			String(reduced)
-		],
-		[
-			"(pointer: coarse)",
-			"diag-pointer-coarse",
-			String(coarse)
-		],
-		[
-			"attract enabled",
-			"diag-attract-enabled",
-			String(spermAttractDebug.enabled)
-		]
-	];
-}
-function DiagnosticsSection() {
-	const [rows, setRows] = (0, import_react.useState)(readDiagnostics);
-	const exaggerated = useAscensionStore((s) => s.blurBoost) > 1;
+//#region src/hooks/use-mobile.tsx
+function useIsMobile(breakpoint = 768) {
+	const [isMobile, setIsMobile] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
-		const id = window.setInterval(() => setRows(readDiagnostics()), DIAG_INTERVAL_MS);
-		return () => window.clearInterval(id);
-	}, []);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		"aria-labelledby": "debug-diagnostics-heading",
-		"data-testid": "debug-diagnostics",
-		"data-ocid": "debug.diagnostics.section",
-		className: "mb-4 border-b border-border pb-3",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				id: "debug-diagnostics-heading",
-				className: "mb-2 uppercase tracking-[0.2em] text-accent",
-				children: "TEMPORARY DIAGNOSTICS"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
-				className: "space-y-1",
-				children: rows.map(([label, id, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex justify-between gap-3",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
-						className: "text-muted-foreground",
-						children: label
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
-						"data-testid": id,
-						className: "text-foreground tabular-nums",
-						children: value
-					})]
-				}, id))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				onClick: () => useAscensionStore.getState().setBlurBoost(exaggerated ? 1 : EXAGGERATED_BLUR),
-				"aria-pressed": exaggerated,
-				"data-testid": "debug-exaggerate-blur",
-				"data-ocid": "debug.exaggerate_blur.toggle",
-				className: cn("mt-3 h-7 w-full rounded-sm border px-2 uppercase tracking-[0.15em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring", exaggerated ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
-				children: "Exaggerate blur · TEMPORARY"
-			})
-		]
-	});
-}
-function DebugOverlay({ open, snapshot, target, onToggle }) {
-	const multiplier = useAscensionStore((s) => s.parallaxMultiplier);
-	const setMultiplier = useAscensionStore((s) => s.setParallaxMultiplier);
-	const rows = [
-		[
-			"progress",
-			"debug-progress",
-			snapshot.progress.toFixed(4)
-		],
-		[
-			"target",
-			"debug-target",
-			target.toFixed(4)
-		],
-		[
-			"frame",
-			"debug-frame",
-			formatFrame(snapshot.frame)
-		],
-		[
-			"market cap",
-			"debug-mc",
-			formatMcFull(snapshot.mc)
-		],
-		[
-			"timeline offset",
-			"debug-timeline-offset",
-			`${snapshot.timelineOffset.toFixed(1)}px`
-		],
-		[
-			"parallax offset",
-			"debug-parallax-offset",
-			`${snapshot.parallaxOffset.toFixed(1)}px`
-		]
-	];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		onClick: onToggle,
-		"aria-pressed": open,
-		"aria-label": "Toggle debug overlay (D)",
-		"data-testid": "debug-toggle",
-		"data-ocid": "debug.toggle",
-		className: cn("fixed bottom-9 left-4 z-50 flex h-8 items-center gap-2 rounded-sm border px-2.5 font-mono text-[10px] uppercase tracking-[0.2em] outline-none transition-smooth focus-visible:ring-1 focus-visible:ring-ring md:left-6", open ? "border-accent/60 text-accent" : "border-foreground/15 text-muted-foreground hover:border-foreground/40 hover:text-foreground"),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bug, {
-				className: "h-3 w-3",
-				strokeWidth: 1.25
-			}),
-			"Debug ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "text-muted-foreground/60",
-				children: "[D]"
-			})
-		]
-	}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"data-testid": "debug-overlay",
-		"data-ocid": "debug.panel",
-		onWheel: stop,
-		onTouchStart: stop,
-		onTouchMove: stop,
-		onTouchEnd: stop,
-		onPointerDown: stop,
-		onPointerMove: stop,
-		onKeyDown: stop,
-		className: "pointer-events-auto fixed left-4 top-16 z-50 max-h-[calc(100dvh-7rem)] w-72 animate-fade-in overflow-y-auto rounded-sm border border-border bg-background/85 p-4 font-mono text-[11px] backdrop-blur md:left-6",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DiagnosticsSection, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "mb-3 uppercase tracking-[0.2em] text-accent",
-				children: "Ascension debug"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
-				className: "space-y-1.5",
-				children: rows.map(([label, id, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex justify-between gap-4",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", {
-						className: "text-muted-foreground",
-						children: label
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
-						"data-testid": id,
-						className: "text-foreground tabular-nums",
-						children: value
-					})]
-				}, id))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mt-4 border-t border-border pt-3",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					htmlFor: "debug-parallax-multiplier",
-					className: "mb-2 flex justify-between gap-4",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "text-muted-foreground",
-						children: "parallax ×"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("output", {
-						"data-testid": "debug-parallax-multiplier-value",
-						className: "text-foreground tabular-nums",
-						children: multiplier.toFixed(2)
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					id: "debug-parallax-multiplier",
-					type: "range",
-					"data-testid": "debug-parallax-multiplier",
-					"data-ocid": "debug.parallax_multiplier.input",
-					min: ASCENSION_CONFIG.parallaxMultiplierMin,
-					max: ASCENSION_CONFIG.parallaxMultiplierMax,
-					step: .25,
-					value: multiplier,
-					onChange: (e) => setMultiplier(Number(e.target.value)),
-					className: "h-6 w-full cursor-pointer accent-accent"
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SwimmerSection, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(VisualSettingsSections, {})
-		]
-	})] });
+		const update = () => setIsMobile(window.innerWidth < breakpoint);
+		update();
+		window.addEventListener("resize", update);
+		return () => window.removeEventListener("resize", update);
+	}, [breakpoint]);
+	return isMobile;
 }
 //#endregion
-//#region src/components/ascension/ErectionMeter.tsx
-/** Touch drags on the meter must not also nudge the window-level scroll engine. */
-var stopTouch = (e) => e.stopPropagation();
+//#region src/components/mission/ChallengesIndex.tsx
+function formatMc(mc) {
+	if (mc >= 1e6) return `$${+(mc / 1e6).toFixed(2)}M`;
+	if (mc >= 1e3) return `$${+(mc / 1e3).toFixed(1)}K`;
+	return `$${mc}`;
+}
+var stop = (e) => e.stopPropagation();
 /**
-* Left-side interactive erection meter. The pink fill shows the LIVE verified
-* market cap; the handle shows the visitor's own progress and scrubs the
-* timeline by writing `setTarget` (the single spring controller does the rest).
+* Collapsible CHALLENGES index for the ERECTION tab: a right-edge side drawer
+* on desktop, a bottom sheet on narrow viewports. Selecting an entry sets the
+* shared ascension target (same mechanism as the timeline's keyboard focus), so
+* the existing timeline animates to that card. Opening or closing never touches
+* progress, and wheel/touch/keys are swallowed only while over the open panel.
 */
-function ErectionMeter({ liveMc }) {
-	const thickness = useVisualSettings((s) => s.meterThickness);
-	const handleSize = useVisualSettings((s) => s.meterHandleSize);
-	const opacity = useVisualSettings((s) => s.meterOpacity);
-	const unfilledOpacity = useVisualSettings((s) => s.meterUnfilledOpacity);
-	useLayoutWarp();
-	const laneRef = (0, import_react.useRef)(null);
-	const handleRef = (0, import_react.useRef)(null);
-	const dragging = (0, import_react.useRef)(false);
-	const liveProgress = liveMc !== null && Number.isFinite(liveMc) ? clamp01$1(mcToProgress(liveMc)) : 0;
-	useScrollFrame((0, import_react.useCallback)((state) => {
-		const handle = handleRef.current;
-		if (!handle) return;
-		const p = clamp01$1(state.progress);
-		handle.style.top = `${(1 - p) * 100}%`;
-		handle.setAttribute("aria-valuenow", String(Math.round(p * 100)));
-		handle.setAttribute("aria-valuetext", formatMcFull(progressToMc(p)));
-	}, []));
-	const progressFromPointer = (clientY) => {
-		const lane = laneRef.current;
-		if (!lane) return null;
-		const rect = lane.getBoundingClientRect();
-		if (rect.height <= 0) return null;
-		return clamp01$1(1 - (clientY - rect.top) / rect.height);
+var ChallengesIndex = (0, import_react.memo)(function ChallengesIndex({ entries }) {
+	const mobile = useIsMobile();
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [query, setQuery] = (0, import_react.useState)("");
+	const toggleRef = (0, import_react.useRef)(null);
+	const listRef = (0, import_react.useRef)(null);
+	const searchRef = (0, import_react.useRef)(null);
+	const panelId = (0, import_react.useId)();
+	const sorted = (0, import_react.useMemo)(() => [...entries].sort((a, b) => a.mc - b.mc), [entries]);
+	const filtered = (0, import_react.useMemo)(() => {
+		const q = query.trim().toLowerCase();
+		if (!q) return sorted;
+		return sorted.filter((e) => `${e.title} ${entryDescription(e)} ${entryCreator(e)} ${entryLabel(e)} ${formatMc(e.mc)}`.toLowerCase().includes(q));
+	}, [sorted, query]);
+	const close = () => {
+		setOpen(false);
+		toggleRef.current?.focus();
 	};
-	const steer = (clientY) => {
-		const p = progressFromPointer(clientY);
-		if (p !== null) useAscensionStore.getState().setTarget(p);
+	const select = (e) => {
+		useAscensionStore.getState().setTarget(mcToProgress(e.mc));
+		if (mobile) close();
 	};
-	const onPointerDown = (e) => {
-		if (e.pointerType === "mouse" && e.button !== 0) return;
-		dragging.current = true;
-		e.currentTarget.setPointerCapture(e.pointerId);
-		steer(e.clientY);
-	};
-	const onPointerMove = (e) => {
-		if (dragging.current) steer(e.clientY);
-	};
-	const endDrag = (e) => {
-		dragging.current = false;
-		if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-	};
-	const backToLive = () => {
-		if (liveMc === null || !Number.isFinite(liveMc)) return;
-		useAscensionStore.getState().setTarget(mcToProgress(liveMc));
-	};
-	const pad = handleSize / 2;
-	const railWidth = Math.max(44, handleSize + 8);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"data-testid": "erection-meter",
-		"data-ocid": "hud.erection_meter.panel",
-		className: "pointer-events-none fixed bottom-20 left-[max(1.25rem,env(safe-area-inset-left,0px))] top-[calc(12.5rem+env(safe-area-inset-top,0px))] z-30 flex flex-col items-start gap-2 md:left-[max(3.5rem,env(safe-area-inset-left,0px))] md:top-[calc(13.5rem+env(safe-area-inset-top,0px))]",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex min-h-0 flex-1 flex-col items-center",
-			style: {
-				opacity,
-				width: railWidth
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "label-cine text-[10px] leading-none text-muted-foreground",
-					children: "$10M"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					"data-testid": "erection-meter-rail",
-					"data-ocid": "hud.erection_meter.drag_handle",
-					onPointerDown,
-					onPointerMove,
-					onPointerUp: endDrag,
-					onPointerCancel: endDrag,
-					onTouchStart: stopTouch,
-					onTouchMove: stopTouch,
-					className: "pointer-events-auto relative my-1 w-full min-h-[96px] flex-1 cursor-pointer select-none touch-none",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						ref: laneRef,
-						className: "absolute inset-x-0",
-						style: {
-							top: pad,
-							bottom: pad
-						},
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							"aria-hidden": "true",
-							className: "absolute left-1/2 top-0 h-full -translate-x-1/2 overflow-hidden rounded-full",
-							style: { width: thickness },
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								"data-testid": "erection-meter-track",
-								className: "absolute inset-0 bg-foreground",
-								style: { opacity: unfilledOpacity }
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								"data-testid": "erection-meter-fill",
-								className: "absolute inset-x-0 bottom-0 bg-gradient-to-t from-accent to-primary",
-								style: { height: `${liveProgress * 100}%` }
-							})]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							ref: handleRef,
-							role: "slider",
-							tabIndex: 0,
-							"aria-label": "Your position on the erection timeline",
-							"aria-orientation": "vertical",
-							"aria-valuemin": 0,
-							"aria-valuemax": 100,
-							"aria-valuenow": 0,
-							"data-testid": "erection-meter-handle",
-							className: "absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground bg-primary shadow-md outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-							style: {
-								width: handleSize,
-								height: handleSize,
-								top: "100%"
-							}
-						})]
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "label-cine text-[10px] leading-none text-muted-foreground",
-					children: "$0"
-				})
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			onClick: backToLive,
-			disabled: liveMc === null || !Number.isFinite(liveMc),
-			"data-testid": "erection-meter-back",
-			"data-ocid": "hud.back_to_current_mc.button",
-			className: "pointer-events-auto h-8 shrink-0 rounded-full border border-primary/40 bg-background/70 px-3 font-body text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground outline-none backdrop-blur transition-colors hover:border-primary hover:bg-primary/20 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-			children: "Back to current MC"
-		})]
-	});
-}
-//#endregion
-//#region src/lib/market/types.ts
-/** Shared types and constants for the live JBBJ market data layer. */
-var TOKEN_LEDGER_ID = "ffi64-ziaaa-aaaam-qbg2q-cai";
-var POOL_ID = "dfc7w-kqaaa-aaaag-qm74a-cai";
-var GECKO_BASE = "https://api.geckoterminal.com/api/v2";
-var GECKO_ACCEPT = "application/json;version=20230302";
-var IC_HOST = "https://icp-api.io";
-var TOKEN_URL = `${GECKO_BASE}/networks/icp/tokens/${TOKEN_LEDGER_ID}`;
-var OHLCV_URL = `${GECKO_BASE}/networks/icp/pools/${POOL_ID}/ohlcv/day?aggregate=1&limit=31&currency=usd`;
-var DAY_MS$1 = 864e5;
-//#endregion
-//#region src/lib/market/marketApi.ts
-async function getJson(url, signal) {
-	if (typeof fetch !== "function") throw new Error("fetch is unavailable");
-	const res = await fetch(url, {
-		signal,
-		headers: { Accept: GECKO_ACCEPT }
-	});
-	if (!res.ok) throw new Error(`HTTP ${res.status}`);
-	return res.json();
-}
-var ledgerIdl = ({ IDL: I }) => I.Service({
-	icrc1_total_supply: I.Func([], [I.Nat], ["query"]),
-	icrc1_decimals: I.Func([], [I.Nat8], ["query"])
-});
-/** ICRC-1 query calls on mainnet (no fetchRootKey). */
-async function getLedgerSupply(signal) {
-	if (typeof fetch !== "function") throw new Error("fetch is unavailable");
-	const agent = await HttpAgent.create({
-		host: IC_HOST,
-		shouldFetchRootKey: false,
-		retryTimes: 1,
-		fetch: (input, init) => fetch(input, {
-			...init,
-			signal
-		})
-	});
-	const ledger = Actor.createActor(ledgerIdl, {
-		agent,
-		canisterId: TOKEN_LEDGER_ID
-	});
-	const [totalSupply, decimals] = await Promise.all([ledger.icrc1_total_supply(), ledger.icrc1_decimals()]);
-	return {
-		totalSupply,
-		decimals: Number(decimals)
-	};
-}
-var defaultMarketClient = {
-	fetchTokenJson: (signal) => getJson(TOKEN_URL, signal),
-	fetchOhlcvJson: (signal) => getJson(OHLCV_URL, signal),
-	fetchLedgerSupply: getLedgerSupply
-};
-//#endregion
-//#region src/lib/market/marketMath.ts
-/** Finite number > 0 from a number or numeric string, otherwise null. */
-function toPositiveNumber(value) {
-	const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
-	return Number.isFinite(n) && n > 0 ? n : null;
-}
-function isRecord(v) {
-	return typeof v === "object" && v !== null;
-}
-/** Reads data.attributes from a GeckoTerminal response. Never uses market_cap_usd. */
-function parseTokenResponse(json) {
-	const data = isRecord(json) ? json.data : void 0;
-	const attrs = isRecord(data) ? data.attributes : void 0;
-	if (!isRecord(attrs)) return {
-		priceUsd: null,
-		normalizedSupply: null
-	};
-	return {
-		priceUsd: toPositiveNumber(attrs.price_usd),
-		normalizedSupply: toPositiveNumber(attrs.normalized_total_supply)
-	};
-}
-/** bigint-safe `total / 10^decimals`; null when invalid or not positive. */
-function ledgerSupplyToNumber(totalSupply, decimals) {
-	if (typeof totalSupply !== "bigint" || totalSupply <= 0n) return null;
-	if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) return null;
-	const scale = 10n ** BigInt(decimals);
-	const whole = totalSupply / scale;
-	const frac = totalSupply % scale;
-	const value = Number(whole) + Number(frac) / Number(scale);
-	return Number.isFinite(value) && value > 0 ? value : null;
-}
-/** marketCapUsd = price x circulating supply; null if either is unusable. */
-function computeMarketCap(priceUsd, circulatingSupply) {
-	if (priceUsd === null || circulatingSupply === null) return null;
-	if (!Number.isFinite(priceUsd) || !Number.isFinite(circulatingSupply)) return null;
-	if (priceUsd <= 0 || circulatingSupply <= 0) return null;
-	const cap = priceUsd * circulatingSupply;
-	return Number.isFinite(cap) && cap > 0 ? cap : null;
-}
-/** Extracts data.attributes.ohlcv_list from a GeckoTerminal response (or []). */
-function parseOhlcvResponse(json) {
-	const data = isRecord(json) ? json.data : void 0;
-	const attrs = isRecord(data) ? data.attributes : void 0;
-	const list = isRecord(attrs) ? attrs.ohlcv_list : void 0;
-	return Array.isArray(list) ? list : [];
-}
-function toCandle(row, index) {
-	if (!Array.isArray(row) || row.length < 5) return null;
-	const ts = Number(row[0]);
-	if (!Number.isFinite(ts) || ts <= 0) return null;
-	const prices = [
-		row[1],
-		row[2],
-		row[3],
-		row[4]
-	].map(toPositiveNumber);
-	if (prices.some((p) => p === null)) return null;
-	const close = prices[3];
-	const vol = Number(row[5]);
-	return {
-		ts,
-		close,
-		volume: Number.isFinite(vol) && vol > 0 ? vol : 0,
-		index
-	};
-}
-/**
-* Validates OHLCV rows [tsSec, o, h, l, c, v] (newest first, possible duplicate
-* days), de-duplicates per UTC day (higher volume wins, ties keep the row that
-* appears later in the list), sorts oldest -> newest, uses CLOSE as the price
-* and keeps the last 30 days. Returns null when fewer than 5 valid points.
-*/
-function buildHistory(rows, nowMs = Date.now()) {
-	const byDay = /* @__PURE__ */ new Map();
-	rows.forEach((row, index) => {
-		const c = toCandle(row, index);
-		if (!c) return;
-		const day = Math.floor(c.ts / 86400);
-		const prev = byDay.get(day);
-		if (!prev || c.volume >= prev.volume) byDay.set(day, c);
-	});
-	const candles = [...byDay.values()].sort((a, b) => a.ts - b.ts);
-	if (candles.length === 0) return null;
-	const newestMs = candles[candles.length - 1].ts * 1e3;
-	const lowerBound = Math.max(newestMs - 29 * DAY_MS$1, nowMs - 30 * DAY_MS$1);
-	const points = candles.map((c) => ({
-		t: c.ts * 1e3,
-		price: c.close
-	})).filter((p) => p.t >= lowerBound);
-	return points.length >= 5 ? points : null;
-}
-/**
-* Smoothed prices, same length as `points`. Centered window truncated at the
-* edges (window 3 -> previous, current, next).
-*/
-function movingAverage(points, window = 3) {
-	const w = Math.max(1, Math.floor(window));
-	const before = Math.floor((w - 1) / 2);
-	const after = Math.floor(w / 2);
-	return points.map((_, i) => {
-		const start = Math.max(0, i - before);
-		const end = Math.min(points.length - 1, i + after);
-		let sum = 0;
-		for (let j = start; j <= end; j++) sum += points[j].price;
-		return sum / (end - start + 1);
-	});
-}
-/**
-* Compact market cap: $912.40, $48.2K, $412.3K, $1.20M, $3.45B.
-* Returns null when the value is unavailable (null / non-finite / <= 0).
-*/
-function formatMarketCap(value) {
-	if (value === null || !Number.isFinite(value) || value <= 0) return null;
-	if (value < 1e3) {
-		const s = value.toFixed(2);
-		if (Number(s) < 1e3) return `$${s}`;
-	}
-	const tiers = [
-		[
-			1e3,
-			"K",
-			1
-		],
-		[
-			1e6,
-			"M",
-			2
-		],
-		[
-			1e9,
-			"B",
-			2
-		],
-		[
-			0xe8d4a51000,
-			"T",
-			2
-		]
-	];
-	let i = 0;
-	while (i < tiers.length - 1 && value >= tiers[i + 1][0]) i++;
-	if (i < tiers.length - 1) {
-		const [div, , digits] = tiers[i];
-		if (Number((value / div).toFixed(digits)) >= 1e3) i++;
-	}
-	const [div, suffix, digits] = tiers[i];
-	return `$${(value / div).toFixed(digits)}${suffix}`;
-}
-//#endregion
-//#region src/lib/market/marketStore.ts
-/**
-* Module-level external store for live market data. No React Query, no
-* provider: components read it with useSyncExternalStore (see
-* hooks/useMarketData.ts) so it also works in tests without an actor.
-*
-* Failure policy: a failed refresh never blanks the last good values, it only
-* marks them "stale". With no good value ever, numeric fields stay null.
-* Nothing in here throws or leaves an unhandled rejection.
-*/
-var POLL_INTERVAL_MS = 6e4;
-var HISTORY_INTERVAL_MS = 6e5;
-/** After a failed history fetch, retry on the (cheap) polling cadence. */
-var HISTORY_RETRY_MS = 6e4;
-var FETCH_TIMEOUT_MS = 1e4;
-var snapshot = {
-	status: "loading",
-	priceUsd: null,
-	circulatingSupply: null,
-	marketCapUsd: null,
-	fdvUsd: null,
-	supplySource: null,
-	history: null,
-	historyStatus: "loading",
-	updatedAt: null
-};
-var client = defaultMarketClient;
-var listeners = /* @__PURE__ */ new Set();
-var generation = 0;
-var refCount = 0;
-var timer = null;
-var visibilityBound = false;
-var inflight = null;
-var goodPrice = null;
-var goodSupply = null;
-var goodSource = null;
-var goodHistory = null;
-var lastRefreshAt = 0;
-var lastHistoryAt = 0;
-var lastHistoryOk = false;
-function commit(patch) {
-	snapshot = {
-		...snapshot,
-		...patch
-	};
-	for (const l of [...listeners]) try {
-		l();
-	} catch {}
-}
-function withTimeout(fn) {
-	return new Promise((resolve, reject) => {
-		const ctl = new AbortController();
-		const t = setTimeout(() => {
-			ctl.abort();
-			reject(/* @__PURE__ */ new Error("Request timed out"));
-		}, FETCH_TIMEOUT_MS);
-		let p;
-		try {
-			p = fn(ctl.signal);
-		} catch (e) {
-			clearTimeout(t);
-			reject(e);
+	const onPanelKeyDown = (e) => {
+		e.stopPropagation();
+		if (e.key === "Escape") {
+			e.preventDefault();
+			close();
 			return;
 		}
-		p.then((v) => {
-			clearTimeout(t);
-			resolve(v);
-		}, (e) => {
-			clearTimeout(t);
-			reject(e);
-		});
-	});
-}
-async function refreshPriceAndSupply(gen) {
-	const c = client;
-	lastRefreshAt = Date.now();
-	const [tokenR, ledgerR] = await Promise.allSettled([withTimeout((s) => c.fetchTokenJson(s)), withTimeout((s) => c.fetchLedgerSupply(s))]);
-	if (gen !== generation) return;
-	const token = tokenR.status === "fulfilled" ? parseTokenResponse(tokenR.value) : null;
-	const ledgerSupply = ledgerR.status === "fulfilled" ? ledgerSupplyToNumber(ledgerR.value.totalSupply, ledgerR.value.decimals) : null;
-	const price = token?.priceUsd ?? null;
-	let supply = null;
-	let source = null;
-	if (ledgerSupply !== null) {
-		supply = ledgerSupply;
-		source = "ledger";
-	} else if (token?.normalizedSupply != null) {
-		supply = token.normalizedSupply;
-		source = "geckoterminal";
-	}
-	if (price !== null) goodPrice = price;
-	if (supply !== null) {
-		goodSupply = supply;
-		goodSource = source;
-	}
-	const complete = price !== null && supply !== null;
-	const status = complete ? "live" : goodPrice !== null || goodSupply !== null ? "stale" : "unavailable";
-	let error;
-	if (!complete) error = `Live ${[price === null ? "price" : null, supply === null ? "supply" : null].filter(Boolean).join(" and ")} unavailable`;
-	const marketCap = computeMarketCap(goodPrice, goodSupply);
-	commit({
-		...snapshot,
-		status,
-		priceUsd: goodPrice,
-		circulatingSupply: goodSupply,
-		marketCapUsd: marketCap,
-		fdvUsd: marketCap,
-		supplySource: goodSource,
-		updatedAt: price !== null || supply !== null ? Date.now() : snapshot.updatedAt,
-		error
-	});
-}
-function historyDue() {
-	const wait = lastHistoryOk ? HISTORY_INTERVAL_MS : HISTORY_RETRY_MS;
-	return lastHistoryAt === 0 || Date.now() - lastHistoryAt >= wait;
-}
-async function refreshHistory(gen) {
-	const c = client;
-	lastHistoryAt = Date.now();
-	let points = null;
-	try {
-		points = buildHistory(parseOhlcvResponse(await withTimeout((s) => c.fetchOhlcvJson(s))));
-	} catch {
-		points = null;
-	}
-	if (gen !== generation) return;
-	lastHistoryOk = points !== null;
-	if (points) goodHistory = points;
-	commit({
-		history: goodHistory,
-		historyStatus: points ? "live" : goodHistory ? "stale" : "unavailable"
-	});
-}
-/**
-* Refreshes price/supply (cached for CACHE_MS unless `force`) and history (at
-* most every 10 minutes). Concurrent callers share one in-flight promise.
-* Always resolves.
-*/
-function refreshMarket(opts = {}) {
-	if (inflight) return inflight;
-	const fresh = lastRefreshAt !== 0 && Date.now() - lastRefreshAt < 15e3;
-	const doPrice = opts.force === true || !fresh;
-	const doHistory = historyDue();
-	if (!doPrice && !doHistory) return Promise.resolve();
-	const gen = generation;
-	const tasks = [];
-	if (doPrice) tasks.push(refreshPriceAndSupply(gen));
-	if (doHistory) tasks.push(refreshHistory(gen));
-	const tracked = Promise.all(tasks.map((t) => t.catch(() => void 0))).then(() => void 0).finally(() => {
-		if (inflight === tracked) inflight = null;
-	});
-	inflight = tracked;
-	return tracked;
-}
-function armTimer() {
-	if (timer !== null || refCount === 0) return;
-	timer = setInterval(() => {
-		refreshMarket();
-	}, POLL_INTERVAL_MS);
-}
-function disarmTimer() {
-	if (timer !== null) {
-		clearInterval(timer);
-		timer = null;
-	}
-}
-function onVisibilityChange() {
-	if (refCount === 0) return;
-	if (document.hidden) {
-		disarmTimer();
-		return;
-	}
-	refreshMarket();
-	armTimer();
-}
-function bindVisibility() {
-	if (visibilityBound || typeof document === "undefined") return;
-	document.addEventListener("visibilitychange", onVisibilityChange);
-	visibilityBound = true;
-}
-function unbindVisibility() {
-	if (!visibilityBound || typeof document === "undefined") return;
-	document.removeEventListener("visibilitychange", onVisibilityChange);
-	visibilityBound = false;
-}
-/** Ref-counted polling start. Returns an idempotent release function. */
-function startMarketPolling() {
-	const startGen = generation;
-	let released = false;
-	refCount += 1;
-	bindVisibility();
-	if (!(typeof document !== "undefined" && document.hidden)) {
-		refreshMarket();
-		armTimer();
-	}
-	return () => {
-		if (released || startGen !== generation) return;
-		released = true;
-		refCount = Math.max(0, refCount - 1);
-		if (refCount === 0) {
-			disarmTimer();
-			unbindVisibility();
+		if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+		const items = Array.from(listRef.current?.querySelectorAll("button") ?? []);
+		if (items.length === 0) return;
+		e.preventDefault();
+		const at = items.indexOf(document.activeElement);
+		if (at === -1) {
+			(e.key === "ArrowDown" ? items[0] : items[items.length - 1]).focus();
+			return;
 		}
+		const next = at + (e.key === "ArrowDown" ? 1 : -1);
+		if (next < 0) searchRef.current?.focus();
+		else items[Math.min(items.length - 1, next)].focus();
 	};
-}
-function getMarketSnapshot() {
-	return snapshot;
-}
-function subscribeMarket(listener) {
-	listeners.add(listener);
-	return () => {
-		listeners.delete(listener);
-	};
-}
-//#endregion
-//#region src/hooks/useMarketData.ts
-/** Live market snapshot; starts (ref-counted) polling while mounted. */
-function useMarketData() {
-	const snap = (0, import_react.useSyncExternalStore)(subscribeMarket, getMarketSnapshot, getMarketSnapshot);
-	(0, import_react.useEffect)(() => startMarketPolling(), []);
-	return snap;
-}
-//#endregion
-//#region src/lib/ui/dialogStore.ts
-/** Open/closed state for the site-wide Mission and Token info popups. */
-var useDialogStore = create((set) => ({
-	missionOpen: false,
-	tokenOpen: false,
-	openMission: () => set({ missionOpen: true }),
-	closeMission: () => set({ missionOpen: false }),
-	openToken: () => set({ tokenOpen: true }),
-	closeToken: () => set({ tokenOpen: false })
-}));
-//#endregion
-//#region src/components/ascension/InflatedLogoHover.tsx
-var LOGO_SRC = "/assets/images/jbbj-logo.png";
-var LOGO_ALT = "JBBJ: THE ERECTION";
-/** Word regions measured on the 1915x821 logo (percent of the logo box). */
-var WORDS = [
-	{
-		id: "jbbj",
-		src: "/assets/images/inflated-jbbj.png",
-		rect: {
-			l: 18,
-			t: 6,
-			r: 75,
-			b: 51
-		}
-	},
-	{
-		id: "mission",
-		src: "/assets/images/inflated-mission.png",
-		rect: {
-			l: 4,
-			t: 51,
-			r: 45,
-			b: 83
-		}
-	},
-	{
-		id: "erection",
-		src: "/assets/images/inflated-erection.png",
-		rect: {
-			l: 45,
-			t: 50,
-			r: 97,
-			b: 84
-		}
-	}
-];
-var ZONE_LABELS = {
-	jbbj: "Open JBBJ token information",
-	mission: "Open the mission",
-	erection: "Scroll to JBBJ's live market cap"
-};
-var FEATHER_X = 1.5;
-var FEATHER_Y = 3;
-/** Feathered rectangular mask in percent of the (identical) image box. */
-function maskFor({ l, t, r, b }) {
-	const image = [`linear-gradient(to right, transparent ${l}%, #000 ${l + FEATHER_X}%, #000 ${r - FEATHER_X}%, transparent ${r}%)`, `linear-gradient(to bottom, transparent ${t}%, #000 ${t + FEATHER_Y}%, #000 ${b - FEATHER_Y}%, transparent ${b}%)`].join(", ");
-	return {
-		maskImage: image,
-		WebkitMaskImage: image,
-		maskComposite: "intersect",
-		WebkitMaskComposite: "source-in",
-		maskRepeat: "no-repeat",
-		WebkitMaskRepeat: "no-repeat"
-	};
-}
-/**
-* The hero logo plus three always-mounted inflated word layers that crossfade
-* in over their word on hover. Everything shares one box and one scale, so the
-* overlay never shifts layout and follows the hero's parallax and fade.
-*/
-function InflatedLogoHover({ scale, interactive = true, imgRef, onLoad, onError }) {
-	const hoverEnabled = useVisualSettings((s) => s.logoHoverEnabled);
-	const crossfadeMs = useVisualSettings((s) => s.logoCrossfadeMs);
-	const openToken = useDialogStore((s) => s.openToken);
-	const setTarget = useAscensionStore((s) => s.setTarget);
-	const liveMc = useMarketData().marketCapUsd;
-	const livingEnabled = useVisualSettings((s) => s.livingLogoEnabled);
-	const livingIntensity = useVisualSettings((s) => s.livingLogoIntensity);
-	const [hovered, setHovered] = (0, import_react.useState)(null);
-	const [inView, setInView] = (0, import_react.useState)(true);
-	const rootRef = (0, import_react.useRef)(null);
-	const paused = !inView || !interactive;
-	const enabled = hoverEnabled && interactive;
-	const current = enabled ? hovered : null;
-	(0, import_react.useEffect)(() => {
-		const loaders = WORDS.map(({ src }) => {
-			const img = new Image();
-			img.src = src;
-			img.decode?.().catch(() => void 0);
-			return img;
-		});
-		return () => {
-			for (const img of loaders) img.src = "";
-		};
-	}, []);
-	(0, import_react.useEffect)(() => {
-		const el = rootRef.current;
-		if (!el || typeof IntersectionObserver === "undefined") return;
-		const observer = new IntersectionObserver((entries) => {
-			const last = entries[entries.length - 1];
-			if (last) setInView(last.isIntersecting);
-		});
-		observer.observe(el);
-		return () => observer.disconnect();
-	}, []);
-	const activate = (id) => {
-		if (!interactive) return;
-		if (id === "jbbj") openToken();
-		else if (id === "mission") goToSection("mission");
-		else {
-			goToSection("erection");
-			if (liveMc !== null) setTarget(mcToProgress(liveMc));
-		}
-	};
-	const enter = (id) => (e) => {
-		if (e.pointerType === "touch" || e.pointerType === "pen") return;
-		setHovered(id);
-	};
-	const leave = (id) => () => setHovered((prev) => prev === id ? null : prev);
-	const layerClass = (name) => `absolute inset-0 ${livingEnabled ? `living-logo-layer ${name}` : ""}`;
-	const transform = {
-		transform: `scale(${scale})`,
-		transformOrigin: "center"
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		ref: rootRef,
-		"data-testid": "living-logo",
-		"data-living": livingEnabled ? "on" : "off",
-		"data-paused": paused ? "true" : "false",
-		className: "living-logo relative aspect-[1916/821] w-[min(86vw,44rem,calc(34svh*1916/821))] max-w-full",
-		style: { "--ll-i": livingIntensity },
-		children: [WORDS.map(({ src }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("link", {
-			rel: "preload",
-			as: "image",
-			href: src
-		}, src)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			"data-testid": "living-logo-bob",
-			"data-paused": paused ? "true" : "false",
-			className: layerClass("living-logo-bob"),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				"data-testid": "living-logo-rock",
-				"data-paused": paused ? "true" : "false",
-				className: layerClass("living-logo-rock"),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					"data-testid": "living-logo-wobble",
-					"data-paused": paused ? "true" : "false",
-					className: layerClass("living-logo-wobble"),
+	const panelClass = mobile ? "fixed inset-x-0 bottom-0 z-[48] flex max-h-[60dvh] flex-col rounded-t-3xl border border-b-0 border-primary/40" : "fixed bottom-24 right-0 top-[5.5rem] z-[48] flex w-80 flex-col rounded-l-3xl border border-r-0 border-primary/40";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		ref: toggleRef,
+		type: "button",
+		"data-ocid": "challenges_index.toggle",
+		"aria-expanded": open,
+		"aria-controls": panelId,
+		"aria-label": open ? "Close challenges index" : "Open challenges index",
+		onClick: () => setOpen((v) => !v),
+		className: "pointer-events-auto fixed right-3 top-[7.25rem] z-[47] inline-flex min-h-11 items-center gap-2 rounded-full border border-primary/40 bg-background/70 px-4 font-body text-xs font-semibold uppercase tracking-[0.16em] text-foreground no-underline backdrop-blur transition-transform hover:scale-[1.08] hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none md:right-6 md:top-[5.5rem]",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListFilter, {
+			className: "size-4",
+			"aria-hidden": "true"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "hidden sm:inline",
+			children: "Challenges"
+		})]
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AnimatePresence, { children: open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(motion.aside, {
+		id: panelId,
+		"aria-label": "Challenges index",
+		"data-ocid": "challenges_index.panel",
+		initial: mobile ? { y: "100%" } : { x: "100%" },
+		animate: {
+			x: 0,
+			y: 0
+		},
+		exit: mobile ? { y: "100%" } : { x: "100%" },
+		transition: {
+			duration: .28,
+			ease: "easeOut"
+		},
+		onKeyDown: onPanelKeyDown,
+		onWheel: stop,
+		onTouchMove: stop,
+		onTouchStart: stop,
+		className: `${panelClass} pointer-events-auto bg-card/90 font-body text-foreground shadow-2xl backdrop-blur-xl`,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center justify-between gap-2 px-5 pb-2 pt-4",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+					className: "font-display text-lg font-extrabold uppercase tracking-wide text-primary",
+					children: "Challenges"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					"data-ocid": "challenges_index.close_button",
+					"aria-label": "Close challenges index",
+					onClick: close,
+					className: "inline-flex size-11 items-center justify-center rounded-full text-foreground transition-transform hover:scale-[1.08] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
+						className: "size-5",
+						"aria-hidden": "true"
+					})
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "px-5 pb-3",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "relative block",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-							ref: imgRef,
-							"data-testid": "hero-logo",
-							src: LOGO_SRC,
-							alt: LOGO_ALT,
-							width: 1916,
-							height: 821,
-							decoding: "async",
-							loading: "eager",
-							fetchPriority: "high",
-							onLoad: (e) => onLoad?.(e.currentTarget),
-							onError,
-							className: "hero-scale-group h-auto max-h-[34svh] w-[min(86vw,44rem)] max-w-full object-contain",
-							style: transform
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "sr-only",
+							children: "Search challenges"
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							"data-testid": "logo-hover-layer",
-							"aria-hidden": "true",
-							className: "hero-scale-group pointer-events-none absolute inset-0",
-							style: transform,
-							children: WORDS.map(({ id, src, rect }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-								"data-testid": `inflated-${id}`,
-								src,
-								alt: "",
-								"aria-hidden": "true",
-								width: 1916,
-								height: 821,
-								decoding: "async",
-								loading: "eager",
-								draggable: false,
-								className: "pointer-events-none absolute inset-0 h-full w-full object-contain will-change-[opacity]",
-								style: {
-									...maskFor(rect),
-									opacity: current === id ? 1 : 0,
-									transition: enabled && crossfadeMs > 0 ? `opacity ${crossfadeMs}ms ease-in-out` : "none"
-								}
-							}, id))
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, {
+							className: "pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground",
+							"aria-hidden": "true"
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							"data-testid": "logo-zone-layer",
-							className: "hero-scale-group pointer-events-none absolute inset-0",
-							style: transform,
-							children: WORDS.map(({ id, rect }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								role: "button",
-								tabIndex: interactive ? 0 : -1,
-								"aria-label": ZONE_LABELS[id],
-								"aria-disabled": interactive ? void 0 : true,
-								"data-testid": `hover-zone-${id}`,
-								"data-ocid": `hero.logo_${id}.canvas_target`,
-								className: `absolute rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${interactive ? "pointer-events-auto cursor-pointer" : "pointer-events-none"}`,
-								style: {
-									left: `${rect.l}%`,
-									top: `${rect.t}%`,
-									width: `${rect.r - rect.l}%`,
-									height: `${rect.b - rect.t}%`
-								},
-								onPointerEnter: enter(id),
-								onPointerLeave: leave(id),
-								onPointerCancel: leave(id),
-								onFocus: () => setHovered(id),
-								onBlur: leave(id),
-								onClick: () => activate(id),
-								onKeyDown: (e) => {
-									if (e.key === "Enter" || e.key === " ") {
-										e.preventDefault();
-										activate(id);
-									}
-								}
-							}, id))
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							ref: searchRef,
+							type: "search",
+							value: query,
+							onChange: (e) => setQuery(e.target.value),
+							placeholder: "Search challenges",
+							"data-ocid": "challenges_index.search_input",
+							className: "h-11 w-full rounded-full border border-primary/40 bg-background/70 pl-9 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring"
 						})
 					]
 				})
-			})
-		})]
-	});
-}
-//#endregion
-//#region src/components/ascension/PriceChart.tsx
-/** USD price with ~4 significant digits, also for tiny values. */
-function formatPrice$1(price) {
-	if (!Number.isFinite(price) || price <= 0) return "—";
-	if (price >= 1) return `$${price.toFixed(price >= 100 ? 2 : 4)}`;
-	const decimals = Math.min(20, Math.max(2, -Math.floor(Math.log10(price)) + 3));
-	return `$${price.toFixed(decimals)}`;
-}
-function formatDay(t) {
-	return new Date(t).toLocaleDateString("en-US", {
-		month: "short",
-		day: "numeric",
-		timeZone: "UTC"
-	});
-}
-var W = 520;
-var H = 100;
-var PAD_Y = 12;
-function buildGeometry(history) {
-	const smooth = movingAverage(history, 3);
-	const min = Math.min(...smooth);
-	const span = Math.max(...smooth) - min;
-	const n = history.length;
-	const xs = smooth.map((_, i) => i / (n - 1) * W);
-	const ys = smooth.map((v) => span > 0 ? PAD_Y + (1 - (v - min) / span) * 76 : H / 2);
-	return {
-		line: xs.map((x, i) => `${i === 0 ? "M" : "L"}${x.toFixed(2)} ${ys[i].toFixed(2)}`).join(" "),
-		xs,
-		ys
-	};
-}
-/** Fixed responsive chart height: 100px when there is room, smaller on short viewports. */
-var CHART_HEIGHT = "clamp(48px, 13svh, 100px)";
-/**
-* Minimalist 30-day price line in the hero lockup. It lives inside the hero's
-* parallax wrapper and opacity container, so it moves and fades with the logo.
-* It fades up with the hero logo once its history has settled, and reports
-* "chart" ready to the black-screen gate at that moment.
-*/
-function PriceChart() {
-	const { history, marketCapUsd, status, historyStatus } = useMarketData();
-	const [hover, setHover] = (0, import_react.useState)(null);
-	const lineWidth = useVisualSettings((s) => s.chartLineWidth);
-	const glow = useVisualSettings((s) => s.chartGlowIntensity);
-	const usable = history !== null && history.length >= 5 ? history : null;
-	const geo = (0, import_react.useMemo)(() => usable ? buildGeometry(usable) : null, [usable]);
-	const settled = usable !== null || historyStatus !== "loading";
-	(0, import_react.useEffect)(() => {
-		if (settled) markSceneReady("chart");
-	}, [settled]);
-	const cap = formatMarketCap(marketCapUsd);
-	const hovered = usable && geo && hover !== null && hover < usable.length ? hover : null;
-	const onPointer = (e) => {
-		if (!usable) return;
-		const rect = e.currentTarget.getBoundingClientRect();
-		if (rect.width <= 0) return;
-		const ratio = clamp01$1((e.clientX - rect.left) / rect.width);
-		setHover(Math.round(ratio * (usable.length - 1)));
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "price-chart",
-		"data-ocid": "price_chart.panel",
-		"aria-hidden": !settled,
-		"data-revealed": settled ? "true" : "false",
-		className: "pointer-events-none absolute inset-x-0 top-full mt-5 flex justify-center md:mt-6",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: `w-[min(90vw,520px)] ${settled ? "motion-safe:animate-fade-up" : "opacity-0"}`,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mb-1 flex items-baseline justify-between px-1 font-body text-[11px] uppercase tracking-[0.18em] text-foreground/70",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "30D" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					"data-testid": "price-chart-cap",
-					className: "tabular-nums",
-					children: [cap ?? (status === "loading" ? "—" : "— Unavailable"), cap ? " MCAP" : ""]
-				})]
-			}), geo && usable ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "pointer-events-auto relative w-full",
-				style: { height: CHART_HEIGHT },
-				onPointerMove: onPointer,
-				onPointerDown: onPointer,
-				onPointerLeave: () => setHover(null),
-				onPointerCancel: () => setHover(null),
-				children: [
-					glow > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-						"aria-hidden": "true",
-						viewBox: `0 0 ${W} ${H}`,
-						preserveAspectRatio: "none",
-						className: "absolute inset-0 h-full w-full overflow-visible",
-						style: {
-							filter: "blur(5px)",
-							opacity: Math.min(1, .85 * glow)
-						},
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-							"data-testid": "price-chart-glow",
-							d: geo.line,
-							fill: "none",
-							stroke: "#F72578",
-							strokeWidth: 4 * glow,
-							strokeLinecap: "round",
-							strokeLinejoin: "round",
-							vectorEffect: "non-scaling-stroke"
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-						role: "img",
-						"aria-label": "JBBJ price, last 30 days",
-						viewBox: `0 0 ${W} ${H}`,
-						preserveAspectRatio: "none",
-						className: "absolute inset-0 h-full w-full overflow-visible",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-							"data-testid": "price-chart-line",
-							d: geo.line,
-							fill: "none",
-							stroke: "#FF73A0",
-							strokeWidth: lineWidth,
-							strokeLinecap: "round",
-							strokeLinejoin: "round",
-							vectorEffect: "non-scaling-stroke"
-						})
-					}),
-					hovered !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"aria-hidden": "true",
-						className: "absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary",
-						style: {
-							left: `${geo.xs[hovered] / W * 100}%`,
-							top: `${geo.ys[hovered] / H * 100}%`,
-							boxShadow: "0 0 10px 2px #FF73A0"
-						}
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						"data-ocid": "price_chart.tooltip",
-						className: "absolute -top-1 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-border bg-card/85 px-2 py-1 text-center font-body text-[11px] leading-tight text-foreground",
-						style: { left: `${Math.min(82, Math.max(18, geo.xs[hovered] / W * 100))}%` },
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "text-foreground/70",
-							children: formatDay(usable[hovered].t)
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "font-medium tabular-nums",
-							children: formatPrice$1(usable[hovered].price)
-						})]
-					})] })
-				]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				"data-testid": "price-chart-unavailable",
-				"data-ocid": "price_chart.empty_state",
-				className: "flex w-full items-center justify-center font-body text-sm text-foreground/70",
-				style: { height: CHART_HEIGHT },
-				children: "Price history unavailable"
-			})]
-		})
-	});
-}
-//#endregion
-//#region src/components/ascension/HeroBranding.tsx
-var TITLE_FULL = "JBBJ: THE ERECTION";
-/** Hero branding at $0 — centered in the viewport, fades out as the ascent begins. */
-function HeroBranding({ progress }) {
-	const heroOpacity = 1 - clamp01$1(progress / .05);
-	const scale = heroScale(progress);
-	const cueOpacity = 1 - clamp01$1(progress / .015);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "pointer-events-none absolute inset-0",
-		style: { opacity: heroOpacity },
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "absolute inset-0 flex items-center justify-center px-5 pt-12 md:pt-14",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				"data-testid": "hero-group",
-				className: "relative flex max-w-full flex-col items-center text-center",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					"data-testid": "hero-title",
-					"aria-label": TITLE_FULL,
-					className: "m-0 flex justify-center motion-safe:animate-fade-up",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InflatedLogoHover, {
-						scale,
-						interactive: heroOpacity > 0,
-						imgRef: (el) => markImageReady(el, "hero"),
-						onLoad: (img) => markImageReady(img, "hero"),
-						onError: () => markSceneReady("hero")
-					})
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PriceChart, {})]
-			})
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "absolute inset-x-0 flex justify-center",
-			style: { bottom: "max(4vh, calc(env(safe-area-inset-bottom, 0px) + 1rem))" },
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				"data-testid": "ascend-cue",
-				className: "flex shrink-0 animate-fade-in flex-col items-center gap-1.5 [animation-delay:700ms]",
-				style: { opacity: cueOpacity },
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, {
-					className: "h-4 w-4 text-foreground/70",
-					strokeWidth: 1.5
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "label-cine text-[10px] text-foreground/70",
-					children: "Scroll up to ascend"
-				})]
-			})
-		})]
-	});
-}
-//#endregion
-//#region src/components/ascension/sperm/SpermBoundary.tsx
-/** Keeps a GL / shader failure from taking the page down; renders nothing instead. */
-var SpermBoundary = class extends import_react.Component {
-	state = { failed: false };
-	static getDerivedStateFromError() {
-		return { failed: true };
-	}
-	componentDidCatch(_error, _info) {
-		markSceneReady("swimmers-far");
-		markSceneReady("swimmers-mid");
-		this.props.onError?.();
-	}
-	render() {
-		return this.state.failed ? null : this.props.children;
-	}
-};
-//#endregion
-//#region src/components/ascension/sperm/webglSupport.ts
-var cached;
-/** One-time probe for a WebGL2 context (three r176 requires WebGL2). Never throws. */
-function hasWebGL() {
-	if (cached !== void 0) return cached;
-	try {
-		if (typeof window === "undefined" || typeof WebGL2RenderingContext === "undefined") cached = false;
-		else {
-			const gl = document.createElement("canvas").getContext("webgl2");
-			cached = gl !== null;
-			gl?.getExtension("WEBGL_lose_context")?.loseContext();
-		}
-	} catch {
-		cached = false;
-	}
-	return cached;
-}
-//#endregion
-//#region \0vite/preload-helper.js
-var scriptRel = "modulepreload";
-var assetsURL = function(dep) {
-	return "/" + dep;
-};
-var seen = {};
-var isCssPreloadUrl = function isCssPreloadUrl(url) {
-	return url.pathname.endsWith(".css");
-};
-var preloadOnce = function preloadOnce(seen, href, preload) {
-	if (href in seen) return seen[href];
-	const promise = preload();
-	if (!promise) {
-		seen[href] = void 0;
-		return;
-	}
-	const preloadPromise = promise.then(() => {
-		seen[href] = void 0;
-	}, (err) => {
-		seen[href] = void 0;
-		throw err;
-	});
-	seen[href] = preloadPromise;
-	return preloadPromise;
-};
-var __vitePreload = function preload(baseModule, deps, importerUrl) {
-	let promise = Promise.resolve();
-	if (deps && deps.length > 0) {
-		let preloadedHrefs;
-		const cspNonceMeta = document.querySelector("meta[property=csp-nonce]");
-		const cspNonce = cspNonceMeta?.nonce || cspNonceMeta?.getAttribute("nonce");
-		function allSettled(promises) {
-			return Promise.all(promises.map((p) => Promise.resolve(p).then((value) => ({
-				status: "fulfilled",
-				value
-			}), (reason) => ({
-				status: "rejected",
-				reason
-			}))));
-		}
-		function importMetaResolve(specifier) {
-			if (import.meta.resolve) return new URL(import.meta.resolve(specifier));
-			return new URL(
-				specifier,
-				/** #__KEEP__ */
-				import.meta.url
-			);
-		}
-		promise = allSettled(deps.map((depString) => {
-			depString = assetsURL(depString, importerUrl);
-			const dep = importMetaResolve(depString);
-			const isCss = isCssPreloadUrl(dep);
-			return preloadOnce(seen, dep.href, () => {
-				if (preloadedHrefs === void 0) {
-					preloadedHrefs = {
-						all: /* @__PURE__ */ new Set(),
-						styles: /* @__PURE__ */ new Set()
-					};
-					const links = document.getElementsByTagName("link");
-					for (let i = links.length - 1; i >= 0; i--) {
-						const link = links[i];
-						preloadedHrefs.all.add(link.href);
-						if (link.rel === "stylesheet") preloadedHrefs.styles.add(link.href);
-					}
-				}
-				if ((isCss ? preloadedHrefs.styles : preloadedHrefs.all).has(dep.href)) return;
-				const link = document.createElement("link");
-				link.rel = isCss ? "stylesheet" : scriptRel;
-				if (!isCss) link.as = "script";
-				link.crossOrigin = "";
-				link.href = dep.href;
-				if (cspNonce) link.setAttribute("nonce", cspNonce);
-				document.head.appendChild(link);
-				if (isCss) return new Promise((res, rej) => {
-					link.addEventListener("load", res);
-					link.addEventListener("error", () => rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`)));
-				});
-			});
-		}).filter((p) => p !== void 0));
-	}
-	function handlePreloadError(err) {
-		const e = new Event("vite:preloadError", { cancelable: true });
-		e.payload = err;
-		window.dispatchEvent(e);
-		if (!e.defaultPrevented) throw err;
-	}
-	return promise.then((res) => {
-		for (const item of res || []) {
-			if (item.status !== "rejected") continue;
-			handlePreloadError(item.reason);
-		}
-		return baseModule().catch(handlePreloadError);
-	});
-};
-//#endregion
-//#region src/components/ascension/ForegroundLayer.tsx
-var SpermField = (0, import_react.lazy)(() => __vitePreload(() => import("./SpermField-DP2Zxb5d.js"), []));
-var FAR_LAYERS = ["far"];
-var MID_LAYERS = ["mid"];
-/** near (fastest, first child) → far; paint order is set by `z` classes. */
-var DEPTHS = [
-	{
-		id: "near",
-		z: "z-20",
-		speedIndex: 2,
-		withHero: true
-	},
-	{
-		id: "far",
-		z: "z-0",
-		speedIndex: 0,
-		withHero: false
-	},
-	{
-		id: "mid",
-		z: "z-10",
-		speedIndex: 1,
-		withHero: false
-	}
-];
-/** The hero only reacts to the first 5% of progress; clamping stops re-renders after that. */
-function HeroFromStore() {
-	const progress = useAscensionStore((s) => Math.min(s.progress, .05));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HeroBranding, { progress });
-}
-/**
-* Far swimmer canvas, rendered as its own fixed layer between the stationary
-* background (z-0) and the timeline (z-10) so the small swimmers pass behind
-* the timeline. Same field, props and clocks as before; it never blocks input.
-*/
-var FarSwimmerLayer = (0, import_react.memo)(function FarSwimmerLayer({ viewportHeight }) {
-	const [webgl, setWebgl] = (0, import_react.useState)(hasWebGL);
-	const shiftRef = (0, import_react.useRef)(null);
-	const overscan = useSceneOverscan(SCENE_DEPTH.far);
-	useSceneOffset(shiftRef, SCENE_DEPTH.far);
-	(0, import_react.useEffect)(() => {
-		if (webgl) return;
-		markSceneReady("swimmers-far");
-	}, [webgl]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"aria-hidden": "true",
-		"data-testid": "layer-foreground-far",
-		"data-ocid": "layer.foreground_far.section",
-		className: "pointer-events-none fixed inset-0 z-[5] select-none overflow-clip",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			ref: shiftRef,
-			"aria-hidden": "true",
-			"data-testid": "sperm-field",
-			"data-ocid": "layer.swimmers.canvas_target",
-			"data-sperm-layers": webgl ? "far" : void 0,
-			className: "pointer-events-none absolute inset-y-0 will-change-transform",
-			style: {
-				left: -overscan,
-				right: -overscan
-			},
-			children: webgl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermBoundary, {
-				onError: () => setWebgl(false),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Suspense, {
-					fallback: null,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermField, {
-						layers: FAR_LAYERS,
-						viewportHeight,
-						overscanPx: overscan * 2
-					})
-				})
-			})
-		})
-	});
-});
-/**
-* Layer 3 — foreground. The mid swimmer canvas sits above the hero; neither
-* blocks input. The far swimmer canvas lives in FarSwimmerLayer, behind the timeline. Its props only change with the
-* viewport: the depth wrappers are moved imperatively from the shared scroll
-* snapshot, never through a per-frame React render.
-*/
-var ForegroundLayer = (0, import_react.memo)(function ForegroundLayer({ viewportHeight }) {
-	const multiplier = useAscensionStore((s) => s.parallaxMultiplier);
-	const speeds = ASCENSION_CONFIG.parallaxDepthSpeeds;
-	const maxSpeed = Math.max(...speeds);
-	const depthRefs = (0, import_react.useRef)({});
-	useScrollFrame((0, import_react.useCallback)((s) => {
-		const offset = progressToParallaxOffset(s.progress, viewportHeight, s.parallaxMultiplier);
-		const over = s.overscroll ?? 0;
-		for (const spec of DEPTHS) {
-			const el = depthRefs.current[spec.id];
-			if (el) {
-				const ratio = speeds[spec.speedIndex] / maxSpeed;
-				el.style.transform = `translate3d(0, ${offset * ratio + over}px, 0)`;
-			}
-		}
-	}, [
-		viewportHeight,
-		speeds,
-		maxSpeed
-	]));
-	const fullTravel = progressToParallaxOffset(1, viewportHeight, multiplier);
-	const [webgl, setWebgl] = (0, import_react.useState)(hasWebGL);
-	const heroShiftRef = (0, import_react.useRef)(null);
-	const midShiftRef = (0, import_react.useRef)(null);
-	const midOverscan = useSceneOverscan(SCENE_DEPTH.mid);
-	useSceneOffset(heroShiftRef, SCENE_DEPTH.hero);
-	useSceneOffset(midShiftRef, SCENE_DEPTH.mid);
-	(0, import_react.useEffect)(() => {
-		if (webgl) return;
-		markSceneReady("swimmers-mid");
-	}, [webgl]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"aria-hidden": "true",
-		"data-testid": "layer-foreground",
-		"data-ocid": "layer.foreground.section",
-		className: "pointer-events-none fixed inset-0 z-20 select-none overflow-clip",
-		children: [DEPTHS.map((spec) => {
-			const ratio = speeds[spec.speedIndex] / maxSpeed;
-			const travel = fullTravel * ratio;
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				ref: (el) => {
-					depthRefs.current[spec.id] = el;
-				},
-				"data-depth": spec.id,
-				className: `absolute inset-x-0 will-change-transform ${spec.z}`,
-				style: {
-					top: -travel,
-					height: travel + viewportHeight
-				},
-				children: spec.withHero && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					ref: heroShiftRef,
-					"data-testid": "hero-viewport",
-					className: "absolute inset-x-0 bottom-0 will-change-transform",
-					style: { height: viewportHeight },
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HeroFromStore, {})
-				})
-			}, spec.id);
-		}), (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			"aria-hidden": "true",
-			"data-testid": "layer-foreground-mid",
-			className: "pointer-events-none fixed inset-0 z-[39] select-none overflow-clip",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				ref: midShiftRef,
-				"data-testid": "sperm-field-mid",
-				"data-ocid": "layer.swimmers_mid.canvas_target",
-				"data-sperm-layers": webgl ? "mid" : void 0,
-				className: "pointer-events-none absolute inset-y-0 will-change-transform",
-				style: {
-					left: -midOverscan,
-					right: -midOverscan
-				},
-				children: webgl && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermBoundary, {
-					onError: () => setWebgl(false),
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Suspense, {
-						fallback: null,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpermField, {
-							layers: MID_LAYERS,
-							viewportHeight,
-							overscanPx: midOverscan * 2
-						})
-					})
-				})
-			})
-		}), document.body)]
-	});
-});
-//#endregion
-//#region src/components/ascension/LiveMarketCap.tsx
-/**
-* Always-visible live JBBJ market cap (price x circulating supply), directly
-* above the timeline-level readout. Independent of scroll progress.
-*/
-function LiveMarketCap({ market }) {
-	const formatted = formatMarketCap(market.marketCapUsd);
-	const live = market.status === "live";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "live-market-cap",
-		"data-ocid": "hud.live_market_cap.panel",
-		"data-status": market.status,
-		"aria-label": "JBBJ market cap, price x circulating supply",
-		title: "JBBJ market cap, price x circulating supply",
-		className: "pointer-events-none fixed inset-0 z-30",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "absolute left-[max(1.25rem,env(safe-area-inset-left,0px))] top-[calc(3.75rem+env(safe-area-inset-top,0px))] flex h-12 flex-col justify-between md:left-[max(3.5rem,env(safe-area-inset-left,0px))] md:top-[calc(4.5rem+env(safe-area-inset-top,0px))]",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "flex items-center gap-2",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "relative flex h-2 w-2 items-center justify-center",
-					children: [live && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "absolute inset-0 rounded-full bg-primary motion-safe:animate-marker-ping" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"data-testid": "live-market-cap-dot",
-						className: `h-2 w-2 rounded-full ${live ? "bg-primary" : "bg-muted-foreground/50"}`
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "label-cine text-[10px] text-muted-foreground",
-					children: "JBBJ Market Cap"
-				})]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				"data-testid": "live-market-cap-value",
-				className: "flex items-baseline gap-2 font-body text-xl font-semibold leading-none tracking-wider text-foreground tabular-nums md:text-2xl",
-				children: formatted ?? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					"aria-hidden": "true",
-					children: "—"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground",
-					children: "Unavailable"
-				})] })
-			})]
-		})
-	});
-}
-//#endregion
-//#region src/lib/ascension/previewLayout.ts
-var COMPACT_BELOW = 640;
-var COLUMN_PENALTY = 24;
-var SAME_SIDE_PENALTY = 6;
-var DESKTOP_WIDTH = 380;
-var MIN_WIDTH = 200;
-var MIN_COMPACT_WIDTH = 120;
-var COMPACT_CONNECTOR_MAX = 32;
-/**
-* Card size for a viewport width (px). Width follows the available room beside
-* the rail; height is derived from it (fixed header + 16:9 media + fixed
-* body), so it is known before any media loads.
-*/
-function previewMetrics(viewportWidth, options = {}) {
-	const scale = options.scale ?? 1;
-	const spacing = options.spacing ?? 24;
-	const half = viewportWidth / 2;
-	const compact = viewportWidth < COMPACT_BELOW;
-	const connector = compact ? Math.min(options.connector ?? 56, COMPACT_CONNECTOR_MAX) : options.connector ?? 56;
-	const room = Math.max(half - connector - (compact ? 8 : 12), 0);
-	const width = compact ? Math.round(Math.max(room * Math.min(scale, 1), MIN_COMPACT_WIDTH)) : Math.round(Math.max(Math.min(DESKTOP_WIDTH * scale, room), MIN_WIDTH));
-	const headerHeight = compact ? 36 : 44;
-	const bodyHeight = compact ? 120 : 154;
-	const mediaHeight = Math.round(width * 9 / 16);
-	return {
-		compact,
-		width,
-		height: headerHeight + mediaHeight + bodyHeight,
-		heightNoMedia: headerHeight + bodyHeight,
-		headerHeight,
-		mediaHeight,
-		bodyHeight,
-		gap: spacing,
-		colGap: 20,
-		connector,
-		leftBase: connector,
-		rightBase: connector,
-		leftColumns: 1,
-		rightColumns: 1
-	};
-}
-/** Card height for an entry that does or does not carry a media item. */
-function cardHeight(metrics, hasMedia) {
-	return hasMedia ? metrics.height : metrics.heightNoMedia;
-}
-/** Centre-to-centre clearance a live-marker band of `half` px needs from a card. */
-function liveClearance(metrics, half) {
-	return metrics.height / 2 + half + metrics.gap;
-}
-function buildLanes(m, obstacles) {
-	const lanes = [];
-	const columns = Math.max(m.leftColumns, m.rightColumns);
-	for (let column = 0; column < columns; column++) {
-		const step = column * (m.width + m.colGap);
-		if (column < m.leftColumns) lanes.push({
-			side: "left",
-			column,
-			offset: m.leftBase + step,
-			busy: []
-		});
-		if (column < m.rightColumns) lanes.push({
-			side: "right",
-			column,
-			offset: m.rightBase + step,
-			busy: []
-		});
-	}
-	for (const lane of lanes) {
-		if (lane.column !== 0) continue;
-		for (const o of obstacles) lane.busy.push([o.y - o.half, o.y + o.half]);
-		lane.busy.sort((a, b) => a[0] - b[0]);
-	}
-	return lanes;
-}
-/** Smallest top >= desired where a card of height h clears every band by gap. */
-function firstFit(busy, desired, h, gap) {
-	let top = desired;
-	for (const [a, b] of busy) {
-		if (top + h + gap <= a) break;
-		if (top < b + gap) top = b + gap;
-	}
-	return top;
-}
-/**
-* Deterministic lane layout. Items are placed in order of their y; each card
-* wants to be centred on its milestone and takes the lane with the lowest
-* cost (downward displacement, plus a penalty per column further from the
-* rail and for repeating the previous side). Cards in one lane never overlap.
-* Milestone y values are never changed.
-*/
-function layoutPreviews(items, metrics, obstacles = []) {
-	const lanes = buildLanes(metrics, [...obstacles]);
-	const sorted = [...items].sort((a, b) => a.y - b.y || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-	const placed = [];
-	let lastSide = "right";
-	for (const item of sorted) {
-		const h = item.height ?? metrics.height;
-		const desired = item.y - h / 2;
-		let best = null;
-		for (const lane of lanes) {
-			const top = firstFit(lane.busy, desired, h, metrics.gap);
-			const cost = top - desired + lane.column * COLUMN_PENALTY + (lane.side === lastSide ? SAME_SIDE_PENALTY : 0);
-			if (best === null || cost < best.cost) best = {
-				lane,
-				top,
-				cost
-			};
-		}
-		if (best === null) continue;
-		best.lane.busy.push([best.top, best.top + h]);
-		best.lane.busy.sort((a, b) => a[0] - b[0]);
-		lastSide = best.lane.side;
-		placed.push({
-			id: item.id,
-			y: item.y,
-			side: best.lane.side,
-			column: best.lane.column,
-			top: best.top,
-			height: h,
-			offset: best.lane.offset,
-			dy: best.top + h / 2 - item.y
-		});
-	}
-	return placed;
-}
-//#endregion
-//#region src/components/ascension/TimelineLayer.tsx
-function useViewportWidth() {
-	const [w, setW] = (0, import_react.useState)(() => window.innerWidth);
-	(0, import_react.useEffect)(() => {
-		const onResize = () => setW(window.innerWidth);
-		window.addEventListener("resize", onResize);
-		return () => window.removeEventListener("resize", onResize);
-	}, []);
-	return w;
-}
-/** Half-height (px) of the band around the live "JBBJ is here" marker kept clear. */
-var HERE_CLEAR_HALF = 14;
-/** Static, non-interactive track content (rail, ticks, labels): never blurred. */
-var TimelineDecor = (0, import_react.memo)(function TimelineDecor({ warp, currentMc }) {
-	const lineWidth = useVisualSettings((s) => s.timelineLineWidth);
-	const tickThickness = useVisualSettings((s) => s.timelineTickThickness);
-	const labelScale = useVisualSettings((s) => s.timelineLabelScale);
-	const currentScale = useVisualSettings((s) => s.timelineCurrentMarkerScale);
-	const yOf = (mc) => warpTrackY(warp, mc);
-	const trackHeight = yOf(ASCENSION_CONFIG.minMc);
-	const hasCurrent = currentMc !== null;
-	const hereY = hasCurrent ? yOf(currentMc) : trackHeight;
-	const tickColor = (mc) => hasCurrent && mc <= currentMc ? TIMELINE_COLORS.hotPink : TIMELINE_COLORS.creamWhite;
-	const hereLabel = hasCurrent ? formatMarketCap(currentMc) ?? formatMcShort(currentMc) : null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "absolute -top-[40vh] left-0 h-[40vh] -translate-x-1/2",
-			style: {
-				width: lineWidth,
-				backgroundImage: `linear-gradient(to top, ${TIMELINE_COLORS.creamWhite}, transparent)`
-			}
-		}),
-		hasCurrent && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			"data-testid": "rail-segment-current",
-			className: "absolute left-0 -translate-x-1/2",
-			style: {
-				top: hereY,
-				width: lineWidth,
-				height: Math.max(trackHeight - hereY, 0),
-				backgroundColor: TIMELINE_COLORS.hotPink
-			}
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			"data-testid": "rail-segment-top",
-			className: "absolute left-0 -translate-x-1/2",
-			style: {
-				top: 0,
-				width: lineWidth,
-				height: Math.max(hereY, 0),
-				backgroundColor: TIMELINE_COLORS.creamWhite
-			}
-		}),
-		MINOR_TICKS.map((mc) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "absolute left-0 w-2 -translate-x-1/2 bg-foreground/35",
-			style: {
-				top: yOf(mc),
-				height: tickThickness,
-				marginTop: -(tickThickness - 1) / 2
-			}
-		}, `minor-${mc}`)),
-		MAJOR_TICKS.map((mc) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			"data-testid": `tick-${mc}`,
-			className: "absolute left-0 flex -translate-y-1/2 items-center",
-			style: { top: yOf(mc) },
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "w-4 -translate-x-1/2",
-				style: {
-					height: tickThickness,
-					backgroundColor: tickColor(mc)
-				}
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ml-3 font-mono tracking-wider tabular-nums",
-				style: {
-					color: tickColor(mc),
-					fontSize: 11 * labelScale
-				},
-				children: formatMcShort(mc)
-			})]
-		}, `major-${mc}`)),
-		hasCurrent ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			"data-testid": "jbbj-here-marker",
-			"data-ocid": "timeline.current.panel",
-			className: "pointer-events-none absolute right-0 flex -translate-y-1/2 items-center",
-			style: { top: hereY },
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "mr-3 flex flex-col items-end gap-1.5 text-right md:flex-row md:items-center md:gap-2",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "label-cine whitespace-nowrap text-foreground",
-						style: { fontSize: 10 * labelScale },
-						children: "JBBJ is here"
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "h-px w-10 md:w-24",
-					style: { backgroundImage: `linear-gradient(to right, transparent, ${TIMELINE_COLORS.hotPink})` }
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "relative flex translate-x-1/2 items-center justify-center",
-					style: {
-						width: 12 * currentScale,
-						height: 12 * currentScale
-					},
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "absolute inset-0 rounded-full motion-safe:animate-marker-ping",
-						style: { backgroundColor: TIMELINE_COLORS.hotPinkPing }
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "rounded-full",
-						style: {
-							width: 8 * currentScale,
-							height: 8 * currentScale,
-							backgroundColor: TIMELINE_COLORS.hotPink,
-							boxShadow: `0 0 ${10 * currentScale}px ${2 * currentScale}px ${TIMELINE_COLORS.hotPinkGlow}`
-						}
-					})]
-				})
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			"data-testid": "jbbj-here-label",
-			className: "absolute left-0 ml-16 -translate-y-1/2 font-mono tracking-wider tabular-nums md:ml-20",
-			style: {
-				top: hereY,
-				color: TIMELINE_COLORS.hotPink,
-				fontSize: 10 * labelScale
-			},
-			children: hereLabel
-		})] }) : null
-	] });
-});
-/** Rail glyphs at the exact milestone positions (rail layer, no parallax). */
-var RailGlyphs = (0, import_react.memo)(function RailGlyphs({ entries, placed, selectedId, onSelect }) {
-	const byId = (0, import_react.useMemo)(() => new Map(entries.map((e) => [e.id, e])), [entries]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: placed.map((p) => {
-		const entry = byId.get(p.id);
-		return entry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengeGlyph, {
-			entry,
-			y: p.y,
-			selected: selectedId === p.id,
-			onSelect
-		}, p.id) : null;
-	}) });
-});
-/** Connectors and preview cards: the nearer, parallax layer. */
-var CardsContent = (0, import_react.memo)(function CardsContent({ entries, placed, metrics, parallax, warp, currentMc, selectedId, onSelect, onKeyboardFocus }) {
-	const byId = (0, import_react.useMemo)(() => new Map(entries.map((e) => [e.id, e])), [entries]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [placed.map((p) => {
-		const entry = byId.get(p.id);
-		return entry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengeConnector, {
-			placed: p,
-			parallax,
-			totalLength: warp.totalLength,
-			completed: entry.completed,
-			selected: selectedId === p.id
-		}, `connector-${p.id}`) : null;
-	}), placed.map((p) => {
-		const entry = byId.get(p.id);
-		return entry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengeCard, {
-			entry,
-			placed: p,
-			metrics,
-			parallax,
-			currentMc,
-			selected: selectedId === p.id,
-			onSelect,
-			onKeyboardFocus
-		}, p.id) : null;
-	})] });
-});
-/** 0 at the hero (progress 0) → 1 by progress 0.05: the ruler appears as the ascent begins. */
-function timelineReveal(progress) {
-	return clamp01$1(progress / .05);
-}
-/**
-* Layer 2 — the market-cap timeline. Its constant props never change per frame:
-* position and reveal are written imperatively from the shared scroll snapshot
-* (store subscription), so no React render sits between the spring and the
-* screen. The whole timeline (rail, ticks, labels, markers) is always sharp:
-* no blur filter, trail or streak is applied at any scroll speed.
-*/
-var TimelineLayer = (0, import_react.memo)(function TimelineLayer(props) {
-	const { currentMc, ...markerProps } = props;
-	const { viewportHeight, entries, selectedId, onSelect, onKeyboardFocus } = markerProps;
-	const decorMc = currentMc === void 0 ? ASCENSION_CONFIG.demoCurrentMc : currentMc;
-	const viewportWidth = useViewportWidth();
-	const cardScale = useVisualSettings((s) => s.challengeCardScale);
-	const cardSpacing = useVisualSettings((s) => s.challengeCardSpacing);
-	const connectorLength = useVisualSettings((s) => s.challengeConnectorLength);
-	const parallax = useVisualSettings((s) => s.challengeCardParallax);
-	const layerRef = (0, import_react.useRef)(null);
-	const decorRef = (0, import_react.useRef)(null);
-	const glyphsRef = (0, import_react.useRef)(null);
-	const cardsRef = (0, import_react.useRef)(null);
-	const shiftRef = (0, import_react.useRef)(null);
-	useSceneOffset(shiftRef, SCENE_DEPTH.timeline);
-	const metrics = (0, import_react.useMemo)(() => previewMetrics(viewportWidth, {
-		scale: cardScale,
-		spacing: cardSpacing,
-		connector: connectorLength
-	}), [
-		viewportWidth,
-		cardScale,
-		cardSpacing,
-		connectorLength
-	]);
-	const mcs = (0, import_react.useMemo)(() => entries.map((e) => e.mc), [entries]);
-	const heights = (0, import_react.useMemo)(() => entries.map((e) => cardHeight(metrics, entryThumb(e) !== null)), [entries, metrics]);
-	const warp = (0, import_react.useMemo)(() => computeWarp({
-		viewportHeight,
-		mcs,
-		cardHeight: metrics.height,
-		heights,
-		gap: metrics.gap,
-		liveMc: decorMc,
-		liveClear: liveClearance(metrics, HERE_CLEAR_HALF)
-	}), [
-		viewportHeight,
-		mcs,
-		heights,
-		metrics,
-		decorMc
-	]);
-	(0, import_react.useLayoutEffect)(() => {
-		publishLayoutWarp(warp);
-		return () => clearLayoutWarp(warp);
-	}, [warp]);
-	const placed = (0, import_react.useMemo)(() => layoutPreviews(entries.map((e, i) => ({
-		id: e.id,
-		y: warpTrackY(warp, e.mc),
-		height: heights[i]
-	})), metrics, decorMc === null ? [] : [{
-		y: warpTrackY(warp, decorMc),
-		half: HERE_CLEAR_HALF
-	}]), [
-		entries,
-		heights,
-		metrics,
-		decorMc,
-		warp
-	]);
-	useScrollFrame((0, import_react.useCallback)((s) => {
-		const reading = viewportHeight * ASCENSION_CONFIG.readingPoint;
-		const railY = (1 - clamp01$1(s.progress)) * warp.totalLength;
-		const over = s.overscroll ?? 0;
-		const rail = `translate3d(0, ${reading - railY + over}px, 0)`;
-		const cards = `translate3d(0, ${reading - (1 + parallax) * railY + over}px, 0)`;
-		if (decorRef.current) decorRef.current.style.transform = rail;
-		if (glyphsRef.current) glyphsRef.current.style.transform = rail;
-		if (cardsRef.current) cardsRef.current.style.transform = cards;
-		const layer = layerRef.current;
-		if (layer) {
-			const reveal = timelineReveal(s.progress);
-			layer.style.opacity = String(reveal);
-			layer.style.visibility = reveal === 0 ? "hidden" : "visible";
-		}
-	}, [
-		viewportHeight,
-		warp,
-		parallax
-	]));
-	const trackStyle = { height: warp.totalLength };
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		ref: layerRef,
-		"data-testid": "layer-timeline",
-		"data-ocid": "layer.timeline.section",
-		className: "pointer-events-none fixed inset-0 z-10 overflow-clip",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			ref: shiftRef,
-			"data-testid": "timeline-shift",
-			className: "absolute inset-0 will-change-transform",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "absolute inset-y-0 left-1/2 w-[min(100vw,1100px)] -translate-x-1/2",
-					children: [decorMc === null && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						"data-testid": "jbbj-here-unavailable",
-						"data-ocid": "timeline.current.empty_state",
-						className: "label-cine pointer-events-none absolute right-5 top-[8.75rem] whitespace-nowrap text-[10px] text-muted-foreground md:top-[9.75rem]",
-						children: "MC unavailable"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						ref: decorRef,
-						"data-testid": "timeline-track",
-						className: "absolute left-1/2 top-0 will-change-transform",
-						style: trackStyle,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TimelineDecor, {
-							warp,
-							currentMc: decorMc
-						})
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					ref: cardsRef,
-					"data-testid": "timeline-cards",
-					className: "absolute left-1/2 top-0 will-change-transform",
-					style: { height: warp.totalLength * (1 + parallax) },
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardsContent, {
-						entries,
-						placed,
-						metrics,
-						parallax,
-						warp,
-						currentMc: decorMc,
-						selectedId,
-						onSelect,
-						onKeyboardFocus
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					ref: glyphsRef,
-					className: "absolute left-1/2 top-0 will-change-transform",
-					style: trackStyle,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailGlyphs, {
-						entries,
-						placed,
-						selectedId,
-						onSelect
-					})
-				})
-			]
-		})
-	});
-});
-//#endregion
-//#region src/components/ascension/ReadingHud.tsx
-/**
-* Fixed reading point: reticle on the line plus the live MC reading. When the
-* timeline has published its expanded layout the reading is derived from the
-* shared mapping (and re-derived when that layout changes); otherwise the
-* `mc` prop is shown.
-*/
-function ReadingHud({ mc, progress }) {
-	const reading = useLayoutWarp() ? progressToMc(progress) : mc;
-	const vars = { "--reading": `${ASCENSION_CONFIG.readingPoint * 100}%` };
-	const reveal = timelineReveal(progress);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "pointer-events-none fixed inset-0 z-30",
-		style: vars,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			"aria-hidden": "true",
-			className: "absolute left-1/2 top-[var(--reading)] flex -translate-x-1/2 -translate-y-1/2 items-center gap-6",
-			style: {
-				opacity: reveal,
-				visibility: reveal === 0 ? "hidden" : "visible"
-			},
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "h-px w-6 bg-gradient-to-l from-foreground/60 to-transparent md:w-10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "h-px w-6 bg-gradient-to-r from-foreground/60 to-transparent md:w-10" })]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "absolute left-[max(1.25rem,env(safe-area-inset-left,0px))] top-[calc(7.5rem+env(safe-area-inset-top,0px))] flex flex-col gap-1.5 md:left-[max(3.5rem,env(safe-area-inset-left,0px))] md:top-[calc(8.25rem+env(safe-area-inset-top,0px))]",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "label-cine text-[10px] text-muted-foreground",
-				children: "ERECTION LEVEL"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("output", {
-				"data-testid": "current-mc",
-				"data-ocid": "hud.current_mc.panel",
-				"aria-label": "Current market cap reading",
-				className: "font-body text-xl font-semibold tracking-wider text-foreground tabular-nums md:text-2xl",
-				children: formatMcFull(reading)
-			})]
-		})]
-	});
-}
-//#endregion
-//#region src/components/MissionDialog.tsx
-/** Pink/plum glass surface shared by the Mission and Token popups. */
-var glassDialogClass = "flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-3xl border border-primary/40 bg-card/80 p-0 text-foreground shadow-2xl backdrop-blur-xl";
-var glassCloseClass = "nav-item -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground/70";
-/** Blocks wheel/touch input from reaching the window-level scroll engine. */
-function useIsolateScrollInput(active) {
-	(0, import_react.useEffect)(() => {
-		if (!active) return;
-		const stop = (e) => e.stopPropagation();
-		window.addEventListener("wheel", stop, { capture: true });
-		window.addEventListener("touchmove", stop, { capture: true });
-		return () => {
-			window.removeEventListener("wheel", stop, { capture: true });
-			window.removeEventListener("touchmove", stop, { capture: true });
-		};
-	}, [active]);
-}
-var missionEyebrowClass = "font-body text-[11px] font-semibold uppercase tracking-[0.18em] text-primary";
-var POINTS = [
-	{
-		title: "Climb",
-		body: "Every challenge sits on the timeline at a market cap. The higher JBBJ climbs, the more of them unlock."
-	},
-	{
-		title: "Pledge",
-		body: "Back the challenges you want to see. The community stacks the pot, the crowd picks the chaos."
-	},
-	{
-		title: "Deliver",
-		body: "Once the target market cap is hit, the creator has to do it. On video. With proof. No excuses."
-	}
-];
-/** The Mission copy: headline, intro and the three numbered points. */
-function MissionBody({ Title = "h2", Description = "p" }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			"data-ocid": "mission.headline",
-			className: "mb-4 font-display text-4xl font-extrabold uppercase leading-none tracking-tight text-foreground sm:text-5xl md:text-6xl",
-			children: "HOW HARD R U?"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Title, {
-			className: "text-cine-title text-2xl text-primary md:text-3xl",
-			children: "MISSION"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Description, {
-			className: "mt-4 font-body text-base leading-relaxed text-foreground/90",
-			children: "JBBJ: THE ERECTION is a community timeline of ridiculous challenges that unlock as the JBBJ token's market cap climbs. Pledge to fund the ones you want. When the target is reached, the creator must complete the challenge with video proof."
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-			className: "mt-6 flex flex-col gap-3",
-			children: POINTS.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-				className: "flex gap-4 rounded-2xl border border-primary/20 bg-background/40 p-4",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					"aria-hidden": "true",
-					className: "font-display text-2xl font-extrabold leading-none text-primary",
-					children: i + 1
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "min-w-0",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-						className: "font-display text-lg font-extrabold leading-tight text-foreground",
-						children: p.title
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "mt-1 font-body text-sm leading-relaxed text-foreground/75",
-						children: p.body
-					})]
-				})]
-			}, p.title))
-		})
-	] });
-}
-//#endregion
-//#region src/components/profile/ProfileStates.tsx
-var SECTION_IDS = Array.from({ length: 3 }, (_, i) => `profile-skel-${i}`);
-/** Layout-matched loading skeleton for ProfileView. */
-function ProfileSkeleton({ ocid }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"data-ocid": `${ocid}.loading_state`,
-		"aria-busy": "true",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex flex-col gap-6 sm:flex-row sm:items-end",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-24 w-24 rounded-full bg-foreground/10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex flex-col gap-4",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-3 w-40 bg-foreground/10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-14 w-72 max-w-full bg-foreground/10" })]
-				})]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "mt-8 h-5 w-full max-w-xl bg-foreground/10" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "mt-12 h-24 w-full bg-foreground/[0.07]" }),
-			SECTION_IDS.map((id) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mt-10 border-t border-foreground/10 pt-10",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "h-7 w-52 bg-foreground/10" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Skeleton, { className: "mt-5 h-14 w-full bg-foreground/[0.06]" })]
-			}, id))
-		]
-	});
-}
-/** Centered cinematic message used for not-found / missing-profile states. */
-function ProfileMessage({ ocid, eyebrow, title, line, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"data-ocid": ocid,
-		className: "animate-fade-up mx-auto flex max-w-xl flex-col items-center py-16 text-center",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "label-cine text-muted-foreground",
-				children: eyebrow
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
-				className: "text-cine-title text-silver-fade mt-6 break-words pb-2 text-5xl md:text-6xl",
-				children: title
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "hairline-divider my-8 w-48" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "text-base leading-relaxed text-muted-foreground",
-				children: line
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mt-10 flex flex-wrap items-center justify-center gap-3",
-				children
-			})
-		]
-	});
-}
-var profilePrimaryLink = "label-cine inline-flex h-11 items-center justify-center gap-2.5 rounded-sm bg-primary px-6 text-[10px] text-primary-foreground outline-none transition-smooth hover:opacity-90 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background active:scale-[0.98]";
-var profileGhostLink = "label-cine inline-flex h-11 items-center justify-center gap-2.5 rounded-sm border border-foreground/20 px-6 text-[10px] text-foreground/80 outline-none transition-smooth hover:border-foreground/50 hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring active:scale-[0.98]";
-function BackToClimbLink() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
-		to: "/",
-		"data-ocid": "profile.home.link",
-		className: profileGhostLink,
-		children: "Back to the climb"
-	});
-}
-//#endregion
-//#region src/components/shared/StatusPill.tsx
-var STATUS = {
-	[PledgeStatus.open]: {
-		label: "Open",
-		className: "status-open"
-	},
-	[PledgeStatus.completed]: {
-		label: "Completed",
-		className: "status-completed"
-	},
-	[PledgeStatus.expired]: {
-		label: "Expired",
-		className: "status-expired"
-	}
-};
-function StatusPill({ status, className }) {
-	const s = STATUS[status];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: cn("status-pill", s.className, className),
-		"data-ocid": "pledge.status.pill",
-		children: s.label
-	});
-}
-//#endregion
-//#region src/components/profile/ProfileItemRow.tsx
-/** A single linked row pointing at /challenge/$id. */
-function ProfileItemRow({ ocid, pledgeId, title, meta, status, value }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Link, {
-		to: "/challenge/$id",
-		params: { id: pledgeId.toString() },
-		"data-ocid": ocid,
-		className: "group flex items-center gap-4 border-b border-foreground/10 py-4 outline-none transition-smooth hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.04] focus-visible:ring-1 focus-visible:ring-ring md:px-3",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex min-w-0 flex-1 flex-col gap-1.5",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "truncate text-base text-foreground transition-smooth group-hover:text-line",
-					children: title
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "flex flex-wrap items-center gap-3 text-xs text-muted-foreground",
-					children: [status !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StatusPill, { status }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "font-mono tracking-wide",
-						children: meta
-					})]
-				})]
-			}),
-			value !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "shrink-0 text-right font-mono text-sm tabular-nums text-foreground/85",
-				children: value
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowUpRight, {
-				"aria-hidden": "true",
-				strokeWidth: 1.25,
-				className: "h-4 w-4 shrink-0 text-muted-foreground transition-smooth group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground"
-			})
-		]
-	}) });
-}
-//#endregion
-//#region src/components/profile/ProfileSection.tsx
-/** Numbered, hairline-separated profile section with an elegant empty state. */
-function ProfileSection({ ocid, index, title, count, aside, emptyTitle, emptyLine, isEmpty, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		"data-ocid": `${ocid}.section`,
-		"aria-labelledby": `${ocid}-title`,
-		className: "animate-fade-up grid gap-6 border-t border-foreground/10 py-10 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-12",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-			className: "flex flex-col gap-3",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "font-mono text-[10px] tracking-[0.3em] text-muted-foreground/70",
-					children: index
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-					id: `${ocid}-title`,
-					className: "font-display text-3xl italic leading-none text-foreground",
-					children: title
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex flex-wrap items-center gap-2",
-					children: [count !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "label-cine text-[10px] text-muted-foreground",
-						children: [
-							count,
-							" ",
-							count === 1 ? "entry" : "entries"
-						]
-					}), aside]
-				})
-			]
-		}), isEmpty ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			"data-ocid": `${ocid}.empty_state`,
-			className: "flex min-h-32 flex-col justify-center gap-2 rounded-sm border border-dashed border-foreground/10 px-6 py-8",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					"aria-hidden": "true",
-					className: "block h-px w-10 bg-foreground/60"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "mt-3 font-display text-xl italic text-foreground/80",
-					children: emptyTitle
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "text-sm leading-relaxed text-muted-foreground",
-					children: emptyLine
-				})
-			]
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "min-w-0",
-			children
-		})]
-	});
-}
-//#endregion
-//#region src/components/profile/ProfileView.tsx
-function PledgeList({ items, ocid }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-		className: "border-t border-foreground/10",
-		children: items.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileItemRow, {
-			ocid: `${ocid}.item.${i + 1}`,
-			pledgeId: p.id,
-			title: p.title,
-			status: p.status,
-			meta: `${formatMcTarget(p.mcTarget)} · ${formatDate(p.createdAt)}`,
-			value: formatJbbj(p.poolTotal, true)
-		}, p.id.toString()))
-	});
-}
-/** Public-facing profile: identity, socials, and the full record of the climb. */
-function ProfileView({ activity, actions, ocid = "profile" }) {
-	const { profile } = activity;
-	const totalContributed = activity.contributions.reduce((sum, c) => sum + c.amount, 0n);
-	const rewarded = activity.completedChallenges.filter((p) => (p.completion?.jbbjEarned ?? 0n) > 0n);
-	const pledgeSections = [
-		{
-			key: "created",
-			title: "Created Pledges",
-			count: activity.createdPledges.length,
-			content: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PledgeList, {
-				items: activity.createdPledges,
-				ocid: `${ocid}.created`
-			}),
-			emptyTitle: "No pledges yet.",
-			emptyLine: "Everybody has a price. This one hasn't named theirs."
-		},
-		{
-			key: "accepted",
-			title: "Accepted Challenges",
-			count: activity.acceptedChallenges.length,
-			content: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PledgeList, {
-				items: activity.acceptedChallenges,
-				ocid: `${ocid}.accepted`
-			}),
-			emptyTitle: "Nothing accepted yet.",
-			emptyLine: "Challenges taken on will be listed here, waiting for proof."
-		},
-		{
-			key: "completed",
-			title: "Completed Challenges",
-			count: activity.completedChallenges.length,
-			content: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PledgeList, {
-				items: activity.completedChallenges,
-				ocid: `${ocid}.completed`
-			}),
-			emptyTitle: "No summits reached.",
-			emptyLine: "HOW HARD R U? Completed challenges are recorded here."
-		}
-	];
-	const stats = [
-		{
-			label: "Pledges",
-			value: activity.createdPledges.length.toString()
-		},
-		{
-			label: "Completed",
-			value: activity.completedChallenges.length.toString()
-		},
-		{
-			label: "Into THE LOAD",
-			value: formatJbbj(totalContributed),
-			demo: true
-		},
-		{
-			label: "Earned",
-			value: formatJbbj(activity.rewardsEarned),
-			demo: true
-		}
-	];
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"data-ocid": `${ocid}.panel`,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "animate-fade-up flex flex-col gap-8 md:flex-row md:items-end md:justify-between",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex min-w-0 flex-col gap-6 sm:flex-row sm:items-end",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Avatar, {
-						blob: profile.avatar,
-						name: profile.username,
-						size: "xl"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex min-w-0 flex-col gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "label-cine flex flex-wrap items-center gap-3 text-muted-foreground",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Profile" }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									"aria-hidden": "true",
-									children: "·"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Since ", formatDate(profile.createdAt)] }),
-								profile.isDemo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, { title: "Demo profile" })
-							]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h1", {
-							className: "text-cine-title text-silver-fade break-words pb-2 text-5xl md:text-7xl",
-							children: ["@", profile.username]
-						})]
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex flex-wrap items-center gap-3",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SocialLinks, {
-						x: profile.x,
-						youtube: profile.youtube,
-						tiktok: profile.tiktok,
-						instagram: profile.instagram,
-						ocidPrefix: `${ocid}.social`
-					}), actions]
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "animate-fade-up mt-8 max-w-2xl whitespace-pre-line break-words text-lg leading-relaxed text-foreground/75",
-				children: profile.bio.trim() || "No bio yet. The climb speaks for itself."
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dl", {
-				className: "animate-fade-up mt-12 grid grid-cols-2 gap-px overflow-hidden rounded-sm border border-foreground/10 bg-foreground/10 md:grid-cols-4",
-				children: stats.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex flex-col gap-2 bg-background/80 p-5",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dt", {
-						className: "label-cine flex items-center gap-2 text-[10px] text-muted-foreground",
-						children: [s.label, s.demo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", {
-						className: "font-mono text-2xl tabular-nums text-foreground",
-						children: s.value
-					})]
-				}, s.label))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "mt-16",
-				children: [
-					pledgeSections.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSection, {
-						ocid: `${ocid}.${s.key}`,
-						index: String(i + 1).padStart(2, "0"),
-						title: s.title,
-						count: s.count,
-						emptyTitle: s.emptyTitle,
-						emptyLine: s.emptyLine,
-						isEmpty: s.count === 0,
-						children: s.content
-					}, s.key)),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSection, {
-						ocid: `${ocid}.contributions`,
-						index: "04",
-						title: "Contributions to THE LOAD",
-						count: activity.contributions.length,
-						aside: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {}),
-						emptyTitle: "THE LOAD awaits.",
-						emptyLine: "JBBJ added to challenges will be recorded here.",
-						isEmpty: activity.contributions.length === 0,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-							className: "border-t border-foreground/10",
-							children: activity.contributions.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileItemRow, {
-								ocid: `${ocid}.contributions.item.${i + 1}`,
-								pledgeId: c.pledgeId,
-								title: c.pledgeTitle,
-								meta: formatDate(c.timestamp),
-								value: `+${formatJbbj(c.amount, true)}`
-							}, c.id.toString()))
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSection, {
-						ocid: `${ocid}.rewards`,
-						index: "05",
-						title: "JBBJ Rewards earned",
-						aside: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {}),
-						emptyTitle: "No rewards claimed.",
-						emptyLine: "Complete a challenge to take home its LOAD. Demo values only.",
-						isEmpty: activity.rewardsEarned === 0n,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex flex-col gap-6",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "glass-panel flex flex-wrap items-end justify-between gap-4 rounded-sm p-6",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex flex-col gap-2",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "label-cine text-[10px] text-muted-foreground",
-										children: "Total earned"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-										"data-ocid": `${ocid}.rewards.total`,
-										className: "font-mono text-4xl tabular-nums text-star md:text-5xl",
-										children: [formatJbbj(activity.rewardsEarned), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "ml-3 text-sm tracking-widest text-muted-foreground",
-											children: "JBBJ"
-										})]
-									})]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DemoLabel, {})]
-							}), rewarded.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-								className: "border-t border-foreground/10",
-								children: rewarded.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileItemRow, {
-									ocid: `${ocid}.rewards.item.${i + 1}`,
-									pledgeId: p.id,
-									title: p.title,
-									meta: p.completion ? `Completed ${formatDate(p.completion.completedAt)}` : "Completed",
-									value: formatJbbj(p.completion?.jbbjEarned ?? 0n, true)
-								}, p.id.toString()))
-							})]
-						})
-					})
-				]
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/shared/SubPage.tsx
-/**
-* Scrollable cinematic shell for sub-pages. The Layout root is a fixed
-* h-dvh viewport, so sub-pages own their own scroll container.
-*/
-function SubPage({ children, ocid, className }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		"data-ocid": `${ocid}.page`,
-		className: "relative h-full overflow-y-auto overscroll-contain bg-ascension",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				"aria-hidden": "true",
-				className: "pointer-events-none fixed inset-0 bg-vignette"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				"aria-hidden": "true",
-				className: "fog-layer pointer-events-none fixed -left-1/4 top-[8vh] h-[40vh] w-[90vw] opacity-60"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: cn("relative mx-auto w-full max-w-6xl px-5 pb-24 pt-28 md:px-8 md:pt-32", className),
-				children
-			})
-		]
-	});
-}
-function SubPageHeading({ eyebrow, title, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-		className: "animate-fade-up",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "label-cine flex flex-wrap items-center gap-3 text-muted-foreground",
-				children: eyebrow
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
-				className: "text-cine-title text-silver-fade mt-5 break-words pb-2 text-5xl md:text-7xl",
-				children: title
-			}),
-			children
-		]
-	});
-}
-//#endregion
-//#region src/pages/Profile.tsx
-/** Profile body (sign-in prompt, profile view, edit link) without a page shell. */
-function ProfileContent() {
-	const { isAuthenticated, isInitializing } = useInternetIdentity();
-	const { data: profile, isLoading, isFetched } = useCallerProfile();
-	const activity = useProfileActivity(profile?.username ?? "");
-	let content;
-	if (!isAuthenticated && !isInitializing) content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileMessage, {
-		ocid: "profile.signin_state",
-		eyebrow: "Profile",
-		title: "Your altitude awaits.",
-		line: "Sign in to see your pledges, challenges and everything you've added to THE LOAD.",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInPrompt, {
-			message: "Internet Identity keeps your record yours.",
-			ocid: "profile.signin"
-		})
-	});
-	else if (isInitializing || isLoading || !isFetched) content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSkeleton, { ocid: "profile" });
-	else if (!profile) content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileMessage, {
-		ocid: "profile.empty_state",
-		eyebrow: "Profile",
-		title: "No name yet.",
-		line: "Claim a username, add a face and your channels. Then the climb begins.",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
-			to: "/profile/edit",
-			"data-ocid": "profile.setup.primary_button",
-			className: profilePrimaryLink,
-			children: "Set up profile"
-		})
-	});
-	else if (activity.isLoading || !activity.data) content = activity.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileMessage, {
-		ocid: "profile.error_state",
-		eyebrow: "Profile",
-		title: "Lost the signal.",
-		line: "We couldn't load your record. Try again in a moment.",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			onClick: () => void activity.refetch(),
-			"data-ocid": "profile.retry_button",
-			className: profileGhostLink,
-			children: "Try again"
-		})
-	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileSkeleton, { ocid: "profile" });
-	else content = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileView, {
-		activity: activity.data,
-		ocid: "profile",
-		actions: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Link, {
-			to: "/profile/edit",
-			"data-ocid": "profile.edit_button",
-			className: profileGhostLink,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PenLine, {
-				className: "h-3.5 w-3.5",
-				strokeWidth: 1.5
-			}), "Edit profile"]
-		})
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: content });
-}
-//#endregion
-//#region src/components/ascension/SpatialPages.tsx
-/**
-* Full-viewport fixed wrapper that carries the scene's horizontal offset
-* (drawer + section) for whatever HUD it wraps, so those parts slide away
-* together with the layer at the same depth.
-*/
-function SceneShift({ depth, className, children }) {
-	const ref = (0, import_react.useRef)(null);
-	useSceneOffset(ref, depth);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		ref,
-		className: cn("pointer-events-none fixed inset-0 will-change-transform", className),
-		children
-	});
-}
-var SCROLL_KEYS = /* @__PURE__ */ new Set([
-	"ArrowUp",
-	"ArrowDown",
-	"PageUp",
-	"PageDown",
-	"Home",
-	"End",
-	"d",
-	"D"
-]);
-/**
-* While MISSION or PROFILE is the active section, keeps wheel, touch, scroll
-* keys and middle-click autoscroll from reaching the MC scroll controller.
-* It registers its window listeners before the controller does (call it first
-* in the page), so stopImmediatePropagation cuts the controller off while the
-* native scrolling of the areas below keeps working.
-*/
-function useSpatialScrollGate() {
-	(0, import_react.useEffect)(() => {
-		const blocked = () => useSpatialNavStore.getState().section !== "erection";
-		const stop = (e) => {
-			if (blocked()) e.stopImmediatePropagation();
-		};
-		const stopKey = (e) => {
-			if (blocked() && SCROLL_KEYS.has(e.key)) e.stopImmediatePropagation();
-		};
-		const stopMiddle = (e) => {
-			if (e.button === 1 && blocked()) e.stopImmediatePropagation();
-		};
-		window.addEventListener("pointerdown", stopMiddle, { capture: true });
-		window.addEventListener("wheel", stop);
-		window.addEventListener("touchstart", stop);
-		window.addEventListener("touchmove", stop);
-		window.addEventListener("keydown", stopKey);
-		return () => {
-			window.removeEventListener("pointerdown", stopMiddle, { capture: true });
-			window.removeEventListener("wheel", stop);
-			window.removeEventListener("touchstart", stop);
-			window.removeEventListener("touchmove", stop);
-			window.removeEventListener("keydown", stopKey);
-		};
-	}, []);
-}
-/** One viewport-wide area that scrolls internally and isolates its own input. */
-function Area({ id, left, active, label, children }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-		"aria-label": label,
-		inert: !active,
-		"data-testid": `spatial-${id}`,
-		"data-ocid": `${id}.page`,
-		"data-active": active,
-		onWheel: (e) => e.stopPropagation(),
-		onTouchMove: (e) => e.stopPropagation(),
-		className: "absolute inset-y-0 w-full touch-pan-y overflow-y-auto overscroll-contain bg-background/70",
-		style: {
-			left: `${left}%`,
-			pointerEvents: active ? "auto" : "none"
-		},
-		children
-	});
-}
-/**
-* MISSION (one viewport left of the timeline) and PROFILE (one viewport
-* right). They ride one wrapper at the hero depth, so a section shift of one
-* viewport brings the active area exactly into view.
-*/
-function SpatialPages() {
-	const section = useSpatialNavStore((s) => s.section);
-	const shiftRef = (0, import_react.useRef)(null);
-	useSceneOffset(shiftRef, SCENE_DEPTH.hero);
-	const profileSeen = (0, import_react.useRef)(false);
-	if (section === "profile") profileSeen.current = true;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		"data-testid": "spatial-pages",
-		"data-ocid": "spatial.section",
-		"data-section": section,
-		className: "pointer-events-none fixed inset-0 z-30 overflow-clip",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			ref: shiftRef,
-			className: "pointer-events-none absolute inset-0 will-change-transform",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Area, {
-				id: "mission",
-				left: -100,
-				active: section === "mission",
-				label: "Mission",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "mx-auto w-full max-w-xl px-4 pb-24 pt-24 md:pt-28",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "rounded-3xl border border-primary/40 bg-card/80 px-6 pb-8 pt-5 text-foreground shadow-2xl backdrop-blur-xl",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
+				ref: listRef,
+				"data-ocid": "challenges_index.list",
+				onWheel: stop,
+				className: "min-h-0 flex-1 touch-pan-y space-y-1 overflow-y-auto overscroll-contain px-3 pb-5",
+				children: [filtered.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+					"data-ocid": "challenges_index.empty_state",
+					className: "px-3 py-6 text-center text-sm text-muted-foreground",
+					children: "No challenges match your search."
+				}), filtered.map((e, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					"data-ocid": `challenges_index.item.${i + 1}`,
+					onClick: () => select(e),
+					className: "flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl px-3 py-2 text-left no-underline transition-transform hover:scale-[1.08] hover:bg-primary/20 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "min-w-0",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: missionEyebrowClass,
-							children: "JBBJ: The Erection"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "pt-2",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MissionBody, {})
+							className: "block truncate text-sm font-semibold",
+							children: e.title
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "block truncate text-[11px] uppercase tracking-[0.12em] text-muted-foreground",
+							children: entryLabel(e)
 						})]
-					})
-				})
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Area, {
-				id: "profile",
-				left: 100,
-				active: section === "profile",
-				label: "Profile",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "relative mx-auto w-full max-w-6xl px-5 pb-24 pt-28 md:px-8 md:pt-32",
-					children: profileSeen.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileContent, {})
-				})
-			})]
-		})
-	});
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "shrink-0 font-mono text-xs text-primary",
+						children: formatMc(e.mc)
+					})]
+				}) }, e.id))]
+			})
+		]
+	}, "challenges-index") })] });
+});
+//#endregion
+//#region src/components/mission/MissionChallenges.tsx
+/** The ERECTION timeline sits at the viewport origin: no plane offset. */
+var ERECTION_PLANE_LEFT = 0;
+/**
+* True while the ERECTION tab is shown or still fading out, so the timeline
+* never pops away mid-crossfade and its DOM is released once the fade is done.
+*/
+function useTimelineShown(visible) {
+	const [lingering, setLingering] = (0, import_react.useState)(visible);
+	(0, import_react.useEffect)(() => {
+		if (visible) {
+			setLingering(true);
+			return;
+		}
+		const id = window.setTimeout(() => setLingering(false), 450);
+		return () => window.clearTimeout(id);
+	}, [visible]);
+	return visible || lingering;
 }
+/**
+* The original $0 to $10M vertical market-cap timeline, mounted for the
+* ERECTION tab at the viewport origin. It reuses TimelineLayer and the stored
+* pledge, post and milestone entries, and is driven by the one shared scroll
+* progress (wheel, touch and keyboard reach the scroll controller only while
+* ERECTION is active). Mount it once so it keeps the layer order (below the
+* foreground and HUD). A fixed wrapper carries the tab crossfade, because the
+* timeline layer writes its own opacity every frame. Its timeline DOM exists
+* only while the tab is visible or fading; the shared market-cap to track
+* mapping the HUD readouts depend on is published either way.
+*/
+var MissionChallenges = (0, import_react.memo)(function MissionChallenges() {
+	const vh = useViewportHeight();
+	const market = useMarketData();
+	const { data: pledges } = useListPledges();
+	const { data: posts } = useListPosts();
+	const { data: hidden } = useHiddenMilestones();
+	const { data: overrides } = useMilestoneOverrides();
+	const { data: pledgeMedia } = usePledgeMedia();
+	const { data: callerProfile } = useCallerProfile();
+	const active = useSpatialNavStore((s) => s.section === "erection");
+	const visible = useSpatialNavStore((s) => s.mainSection === "erection");
+	const shown = useTimelineShown(visible);
+	const [selectedId, setSelectedId] = (0, import_react.useState)(null);
+	const entries = (0, import_react.useMemo)(() => {
+		const names = /* @__PURE__ */ new Map();
+		for (const p of pledges ?? []) if (p.creatorProfile) names.set(p.creator.toText(), p.creatorProfile.username);
+		if (callerProfile) names.set(callerProfile.owner.toText(), callerProfile.username);
+		return [
+			...pledgeEntries(pledges ?? [], pledgeMedia ?? []),
+			...postEntries(posts ?? [], names),
+			...buildMilestoneEntries(hidden ?? [], overrides ?? [])
+		].sort((a, b) => a.mc - b.mc);
+	}, [
+		pledges,
+		pledgeMedia,
+		posts,
+		hidden,
+		overrides,
+		callerProfile
+	]);
+	const selected = entries.find((e) => e.id === selectedId) ?? null;
+	const onKeyboardFocus = (0, import_react.useCallback)((mc) => {
+		useAscensionStore.getState().setTarget(mcToProgress(mc));
+	}, []);
+	const onClose = (0, import_react.useCallback)(() => setSelectedId(null), []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TabFade, {
+			active: visible,
+			interactive: active,
+			"data-testid": "erection-tab",
+			"data-ocid": "erection.page",
+			className: "pointer-events-none fixed inset-0 z-10",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TimelineLayer, {
+				viewportHeight: vh,
+				entries,
+				selectedId,
+				onSelect: setSelectedId,
+				onKeyboardFocus,
+				currentMc: market.marketCapUsd,
+				planeLeft: ERECTION_PLANE_LEFT,
+				inert: !active,
+				hidden: !shown
+			})
+		}),
+		visible && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengesIndex, { entries }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChallengeDetailsModal, {
+			entry: selected,
+			liveMc: market.marketCapUsd,
+			onClose
+		})
+	] });
+});
 //#endregion
 //#region src/pages/Ascension.tsx
 var GATE_TIMEOUT_MS = 6e3;
@@ -66405,7 +68389,21 @@ function SceneGate() {
 		}
 	}), document.body);
 }
-var StableDetailsModal = (0, import_react.memo)(ChallengeDetailsModal);
+/**
+* Stacking follows camera parallax (slower = further back); every layer rides
+* the one shared vertical camera (lib/ascension/cameraController.ts):
+*   static background z-0 (no parallax)
+*   < FAR swimmers z-5 (CAMERA_PARALLAX.far, slowest)
+*   < content plane z-10: ERECTION timeline (CAMERA_PARALLAX.plane)
+*   < NEAR swimmers z-[15] (CAMERA_PARALLAX.near, fastest, in front of the plane)
+*   < hero title z-20 (centre plane) < nav-protection z-25
+*   < planes z-30 (MISSION controls, JBBJ information section)
+*   < persistent HUD z-[35] (no parallax).
+* The page root is its own stacking context (z 0):
+*   < chat drawer z-[38] < nav z-50 < scene gate z-[1000].
+* The racing game is disabled: its world and HUD are no longer mounted, so no
+* racing component renders and no racing loop can start.
+*/
 function AscensionPage() {
 	useSpatialScrollGate();
 	useAscensionController();
@@ -66415,41 +68413,13 @@ function AscensionPage() {
 	const parallaxMultiplier = useAscensionStore((s) => s.parallaxMultiplier);
 	const debug = useAscensionStore((s) => s.debug);
 	const toggleDebug = useAscensionStore((s) => s.toggleDebug);
-	const setTarget = useAscensionStore((s) => s.setTarget);
-	const [selectedId, setSelectedId] = (0, import_react.useState)(null);
 	const market = useMarketData();
+	const section = useSpatialNavStore((s) => s.section);
 	const snapshot = (0, import_react.useMemo)(() => deriveAscension(progress, vh, parallaxMultiplier), [
 		progress,
 		vh,
 		parallaxMultiplier
 	]);
-	const { data: pledges } = useListPledges();
-	const { data: posts } = useListPosts();
-	const { data: hidden } = useHiddenMilestones();
-	const { data: overrides } = useMilestoneOverrides();
-	const { data: pledgeMedia } = usePledgeMedia();
-	const { data: callerProfile } = useCallerProfile();
-	const entries = (0, import_react.useMemo)(() => {
-		const names = /* @__PURE__ */ new Map();
-		for (const p of pledges ?? []) if (p.creatorProfile) names.set(p.creator.toText(), p.creatorProfile.username);
-		if (callerProfile) names.set(callerProfile.owner.toText(), callerProfile.username);
-		return [
-			...pledgeEntries(pledges ?? [], pledgeMedia ?? []),
-			...postEntries(posts ?? [], names),
-			...buildMilestoneEntries(hidden ?? [], overrides ?? [])
-		];
-	}, [
-		pledges,
-		pledgeMedia,
-		posts,
-		hidden,
-		overrides,
-		callerProfile
-	]);
-	const selected = entries.find((e) => e.id === selectedId) ?? null;
-	const onSelect = (0, import_react.useCallback)((id) => setSelectedId(id), []);
-	const onClose = (0, import_react.useCallback)(() => setSelectedId(null), []);
-	const onKeyboardFocus = (0, import_react.useCallback)((mc) => setTarget(mcToProgress(mc)), [setTarget]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		"data-ocid": "ascension.page",
 		className: "fixed inset-0 touch-none overscroll-none",
@@ -66463,37 +68433,36 @@ function AscensionPage() {
 				frame: snapshot.frame
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FarSwimmerLayer, { viewportHeight: vh }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TimelineLayer, {
-				viewportHeight: vh,
-				entries,
-				selectedId,
-				onSelect,
-				onKeyboardFocus,
-				currentMc: market.marketCapUsd
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CameraPlane, {
+				anchor: CAMERA_ANCHORS.upper,
+				factor: CAMERA_PARALLAX.plane,
+				className: "fixed inset-0 z-10",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MissionChallenges, {})
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MidSwimmerLayer, { viewportHeight: vh }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ForegroundLayer, { viewportHeight: vh }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				"aria-hidden": "true",
 				"data-testid": "nav-protection",
 				className: "pointer-events-none absolute inset-x-0 top-0 z-[25] h-24 bg-gradient-to-b from-background via-background/90 to-transparent md:h-28"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(SceneShift, {
-				depth: SCENE_DEPTH.hero,
-				className: "z-30",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpatialPages, {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				"data-testid": "persistent-hud",
+				"data-ocid": "ascension.hud.panel",
+				"data-section": section,
+				className: "pointer-events-none fixed inset-0 z-[35]",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LiveMarketCap, { market }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadingHud, {
-						mc: snapshot.mc,
-						progress: snapshot.progress
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: section !== "erection" ? "[&_[aria-hidden=true]]:hidden" : void 0,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReadingHud, {
+							mc: snapshot.mc,
+							progress: snapshot.progress
+						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErectionMeter, { liveMc: market.marketCapUsd })
 				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SpatialPages, {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StableDetailsModal, {
-				entry: selected,
-				liveMc: market.marketCapUsd,
-				onClose
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoscrollIndicator, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DebugOverlay, {
@@ -66558,7 +68527,7 @@ function LiveMetrics() {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Metric, {
 					label: "Market cap",
 					testId: "token-info-mc",
-					value: show(formatMarketCap(m.marketCapUsd) ?? UNAVAILABLE)
+					value: show(formatMarketCap$1(m.marketCapUsd) ?? UNAVAILABLE)
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Metric, {
 					label: "Price",
@@ -66625,7 +68594,7 @@ function SectionTitle({ children }) {
 function TokenInfoDialog() {
 	const open = useDialogStore((s) => s.tokenOpen);
 	const closeToken = useDialogStore((s) => s.closeToken);
-	useIsolateScrollInput(open);
+	useIsolateScrollInput$1(open);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
 		open,
 		onOpenChange: (next) => !next && closeToken(),
@@ -71078,7 +73047,7 @@ var RovingFocusGroupImpl = import_react.forwardRef((props, forwardedRef) => {
 var ITEM_NAME$2 = "RovingFocusGroupItem";
 var RovingFocusGroupItem = import_react.forwardRef((props, forwardedRef) => {
 	const { __scopeRovingFocusGroup, focusable = true, active = false, tabStopId, children, ...itemProps } = props;
-	const autoId = useId();
+	const autoId = useId$1();
 	const id = tabStopId || autoId;
 	const context = useRovingFocusContext(ITEM_NAME$2, __scopeRovingFocusGroup);
 	const isCurrentTabStop = context.currentTabStopId === id;
@@ -71696,8 +73665,8 @@ var MenuSub = (props) => {
 			onContentChange: setContent,
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuSubProvider, {
 				scope: __scopeMenu,
-				contentId: useId(),
-				triggerId: useId(),
+				contentId: useId$1(),
+				triggerId: useId$1(),
 				trigger,
 				onTriggerChange: setTrigger,
 				children
@@ -71947,9 +73916,9 @@ var DropdownMenu$1 = (props) => {
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DropdownMenuProvider, {
 		scope: __scopeDropdownMenu,
-		triggerId: useId(),
+		triggerId: useId$1(),
 		triggerRef,
-		contentId: useId(),
+		contentId: useId$1(),
 		open,
 		onOpenChange: setOpen,
 		onOpenToggle: import_react.useCallback(() => setOpen((prevOpen) => !prevOpen), [setOpen]),
@@ -72292,7 +74261,33 @@ function AdminMenu({ separator, active, triggerClass, activeTriggerClass }) {
 //#endregion
 //#region src/components/shared/AuthControl.tsx
 var itemClass = "label-cine cursor-pointer gap-3 rounded-sm px-3 py-2.5 text-[10px] text-foreground/75 focus:bg-foreground/[0.06] focus:text-foreground";
-/** Header sign-in pill, or avatar menu when signed in. */
+/** Top-right profile icon: the user's avatar when signed in, else a generic user icon. */
+function ProfileIconButton({ active, onToggle }) {
+	const { isAuthenticated } = useInternetIdentity();
+	const { data: profile } = useCallerProfile();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		onClick: onToggle,
+		"aria-label": active ? "Close profile" : "Open profile",
+		"aria-pressed": active,
+		"data-ocid": "nav.profile.button",
+		"data-testid": "nav-profile",
+		className: `group inline-flex h-11 w-11 items-center justify-center rounded-full outline-none transition-transform duration-200 ease-out hover:scale-[1.08] focus-visible:ring-2 focus-visible:ring-primary motion-reduce:hover:scale-100 ${active ? "text-primary" : "text-foreground/70 hover:text-primary"}`,
+		children: isAuthenticated && profile ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Avatar, {
+			blob: profile.avatar,
+			name: profile.username,
+			size: "sm",
+			className: active ? "ring-2 ring-primary" : void 0
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: `inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors duration-200 ${active ? "border-primary bg-primary/15" : "border-foreground/30 group-hover:border-primary"}`,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UserRound, {
+				className: "h-4 w-4",
+				strokeWidth: 1.75
+			})
+		})
+	});
+}
+/** Header sign-in pill, or account menu when signed in. */
 function AuthControl({ onCreate }) {
 	const { login, clear, isAuthenticated, isInitializing, isLoggingIn, isLoginError, loginError } = useInternetIdentity();
 	const queryClient = useQueryClient();
@@ -72308,15 +74303,15 @@ function AuthControl({ onCreate }) {
 				"aria-label": isLoggingIn ? "Signing in" : "Sign in",
 				"aria-busy": isLoggingIn,
 				"data-ocid": "nav.signin.button",
-				className: "nav-item nav-item-pill inline-flex h-9 items-center gap-2 px-3 text-xs disabled:opacity-50 md:px-4",
+				className: "nav-item nav-item-pill inline-flex h-9 w-9 items-center justify-center gap-2 text-xs disabled:opacity-50 lg:w-auto lg:px-4",
 				children: [isLoggingIn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
-					className: "h-3.5 w-3.5 animate-spin md:hidden",
+					className: "h-3.5 w-3.5 animate-spin lg:hidden",
 					strokeWidth: 1.5
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogIn, {
-					className: "h-3.5 w-3.5 md:hidden",
+					className: "h-3.5 w-3.5 lg:hidden",
 					strokeWidth: 1.5
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "hidden md:inline",
+					className: "hidden lg:inline",
 					children: isLoggingIn ? "Signing in" : "Sign in"
 				})]
 			}), isLoginError && !isLoggingIn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -72343,7 +74338,6 @@ function AuthControl({ onCreate }) {
 			})]
 		});
 	}
-	const name = profile?.username ?? "You";
 	const signOut = () => {
 		clear();
 		queryClient.clear();
@@ -72353,11 +74347,10 @@ function AuthControl({ onCreate }) {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DropdownMenuTrigger, {
 			"aria-label": "Account menu",
 			"data-ocid": "nav.account.dropdown_menu",
-			className: "rounded-full outline-none transition-smooth hover:scale-105 focus-visible:ring-1 focus-visible:ring-ring",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Avatar, {
-				blob: profile?.avatar,
-				name,
-				size: "sm"
+			className: "nav-item nav-item-pill inline-flex h-9 w-9 items-center justify-center",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, {
+				className: "h-4 w-4",
+				strokeWidth: 1.5
 			})
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(DropdownMenuContent, {
 			align: "end",
@@ -72600,8 +74593,6 @@ function ProfileGate() {
 //#region src/components/Layout.tsx
 var navLinkClass = "nav-item inline-flex h-11 items-center px-1.5 text-[11px] md:px-2 md:text-xs";
 var navLinkActiveClass = navLinkClass;
-/** Center tab: about 1.4x the size of the side tabs. */
-var navLinkCenterClass = "nav-item inline-flex h-11 items-center px-1.5 text-[15px] font-bold md:px-2 md:text-[17px]";
 function NavDot() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		"aria-hidden": "true",
@@ -72613,6 +74604,9 @@ function Layout() {
 	const pathname = useRouterState({ select: (s) => s.location.pathname });
 	const navigate = useNavigate();
 	const section = sectionForPath(pathname);
+	const mainSection = useSpatialNavStore((s) => s.mainSection);
+	const activeTab = section === null ? null : isMainSection(section) ? section : mainSection;
+	const profileOpen = section === "profile";
 	const setSection = useSpatialNavStore((s) => s.setSection);
 	const setNavigator = useSpatialNavStore((s) => s.setNavigator);
 	const [createOpen, setCreateOpen] = (0, import_react.useState)(false);
@@ -72624,6 +74618,7 @@ function Layout() {
 	(0, import_react.useEffect)(() => {
 		if (section !== null) setSection(section);
 	}, [section, setSection]);
+	const toggleProfile = () => goTo(profileOpen ? mainSection : "profile");
 	const year = (/* @__PURE__ */ new Date()).getFullYear();
 	const host = encodeURIComponent(window.location.hostname);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -72631,61 +74626,68 @@ function Layout() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
 				className: "fixed inset-x-0 top-0 z-50 bg-gradient-to-b from-background/80 to-transparent",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "absolute right-3 top-full mt-1 flex items-center gap-5 md:right-6 md:top-0 md:mt-0 md:h-16",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => setCreateOpen(true),
-							"aria-haspopup": "dialog",
-							"data-ocid": "nav.create.link",
-							className: "nav-item inline-flex h-11 items-center gap-2 px-1.5 text-xs",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
-								className: "h-3 w-3",
-								strokeWidth: 1.5
-							}), "CREATE"]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationBell, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AuthControl, { onCreate: () => setCreateOpen(true) })
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
-					"aria-label": "Primary",
-					className: "mx-auto flex h-14 max-w-5xl items-center justify-center gap-1 px-4 md:h-16",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
-							to: "/mission",
-							"data-ocid": "nav.mission.link",
-							"data-testid": "nav-mission",
-							"aria-current": section === "mission" ? "page" : void 0,
-							className: navLinkClass,
-							children: "MISSION"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NavDot, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
-							to: "/",
-							"data-ocid": "nav.home.link",
-							"data-testid": "nav-home",
-							"aria-current": section === "erection" ? "page" : void 0,
-							className: navLinkCenterClass,
-							children: "THE ERECTION"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NavDot, {}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
-							to: "/profile",
-							"data-ocid": "nav.profile.link",
-							"data-testid": "nav-profile",
-							"aria-current": section === "profile" ? "page" : void 0,
-							className: navLinkClass,
-							children: "PROFILE"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdminMenu, {
-							separator: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NavDot, {}),
-							active: pathname.startsWith("/admin"),
-							triggerClass: navLinkClass,
-							activeTriggerClass: navLinkActiveClass
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "absolute right-3 top-0 flex h-14 items-center md:right-6 md:h-16",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProfileIconButton, {
+							active: profileOpen,
+							onToggle: toggleProfile
 						})
-					]
-				})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "absolute right-3 top-full mt-1 flex items-center gap-3 md:right-[4.75rem] md:top-0 md:mt-0 md:h-16 lg:gap-5",
+						children: [
+							activeTab === "erection" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => setCreateOpen(true),
+								"aria-haspopup": "dialog",
+								"aria-label": "Create",
+								"data-ocid": "nav.create.link",
+								className: "nav-item inline-flex h-11 items-center gap-2 px-1.5 text-xs",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
+									className: "h-4 w-4 lg:h-3 lg:w-3",
+									strokeWidth: 1.5
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "hidden lg:inline",
+									children: "CREATE"
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NotificationBell, {}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AuthControl, { onCreate: () => setCreateOpen(true) })
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
+						"aria-label": "Primary",
+						className: "mx-auto flex h-14 max-w-5xl items-center justify-center gap-1 px-4 md:h-16",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+								to: "/mission",
+								"data-ocid": "nav.mission.link",
+								"data-testid": "nav-mission",
+								onClick: () => glideToSection("mission"),
+								"aria-current": activeTab === "mission" ? "page" : void 0,
+								className: navLinkClass,
+								children: "MISSION"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NavDot, {}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link, {
+								to: "/erection",
+								"data-ocid": "nav.erection.link",
+								"data-testid": "nav-erection",
+								onClick: () => glideToSection("erection"),
+								"aria-current": activeTab === "erection" ? "page" : void 0,
+								className: navLinkClass,
+								children: "ERECTION"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdminMenu, {
+								separator: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NavDot, {}),
+								active: pathname.startsWith("/admin"),
+								triggerClass: navLinkClass,
+								activeTriggerClass: navLinkActiveClass
+							})
+						]
+					})
+				]
 			}),
 			section !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("main", {
 				className: "h-full",
@@ -73167,7 +75169,7 @@ function ProofView({ completion }) {
 		},
 		{
 			label: "MC at completion",
-			value: formatMarketCap$1(completion.mcAtCompletion),
+			value: formatMarketCap(completion.mcAtCompletion),
 			demo: true
 		},
 		{
@@ -73675,9 +75677,9 @@ function McTargetField({ immediate, onImmediateChange, mc, onMcChange, error, id
 					onImmediateChange(false);
 					onMcChange(p.toString());
 				},
-				"data-ocid": `${ocidPrefix}.mc_preset.${formatMarketCap$1(p).replace(/[^\w]/g, "").toLowerCase()}.toggle`,
+				"data-ocid": `${ocidPrefix}.mc_preset.${formatMarketCap(p).replace(/[^\w]/g, "").toLowerCase()}.toggle`,
 				className: cn(chip, !immediate && mcValue === p ? chipOn : chipOff),
-				children: formatMarketCap$1(p)
+				children: formatMarketCap(p)
 			}, p.toString())), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
 				"aria-pressed": immediate,
@@ -76293,7 +78295,7 @@ function SettingsPage() {
 //#endregion
 //#region src/App.tsx
 var rootRoute = createRootRoute({ component: Layout });
-/** "/", "/mission" and "/profile" are sections of one persistent scene that Layout renders. */
+/** "/" (JBBJ), "/mission", "/erection" and "/profile" (overlay) are sections of one persistent scene that Layout renders. */
 var SpatialRoute = () => null;
 var router = createRouter({ routeTree: rootRoute.addChildren([
 	createRoute({
@@ -76304,6 +78306,11 @@ var router = createRouter({ routeTree: rootRoute.addChildren([
 	createRoute({
 		getParentRoute: () => rootRoute,
 		path: "/mission",
+		component: SpatialRoute
+	}),
+	createRoute({
+		getParentRoute: () => rootRoute,
+		path: "/erection",
 		component: SpatialRoute
 	}),
 	createRoute({
@@ -76364,7 +78371,10 @@ BigInt.prototype.toJSON = function() {
 var queryClient = new QueryClient();
 import_client.createRoot(document.getElementById("root")).render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(QueryClientProvider, {
 	client: queryClient,
-	children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InternetIdentityProvider, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(App, {}) })
+	children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InternetIdentityProvider, {
+		createOptions: { agentOptions: { host: new URL("https://id.ai/authorize").origin } },
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(App, {})
+	})
 }));
 //#endregion
-export { require_react as _, isSpermPointerAttached as a, __toESM as b, useSpermSettings as c, useAscensionStore as d, progressToTimelineOffset as f, require_jsx_runtime as g, require_with_selector as h, easePointerStrength as i, stepScrollFrame as l, createStore as m, CURSOR_FOLLOW_SECONDS as n, spermAttractDebug as o, ASCENSION_CONFIG as p, attachSpermPointer as r, spermPointer as s, hasWebGL as t, markSceneReady as u, __commonJSMin as v, __exportAll as y };
+export { __toESM as S, require_with_selector as _, easePointerStrength as a, __commonJSMin as b, spermPointer as c, useAscensionStore as d, progressToTimelineOffset as f, SWIMMER_CAMERA_PARALLAX as g, stepCamera as h, attachSpermPointer as i, useSpermSettings as l, cameraScrollPx as m, stepScrollFrame as n, isSpermPointerAttached as o, createStore as p, CURSOR_FOLLOW_SECONDS as r, spermAttractDebug as s, hasWebGL as t, markSceneReady as u, require_jsx_runtime as v, __exportAll as x, require_react as y };

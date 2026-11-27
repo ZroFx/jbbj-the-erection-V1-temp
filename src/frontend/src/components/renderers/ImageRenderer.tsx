@@ -6,7 +6,8 @@ import type { FrameRendererProps } from "./types";
  *
  * This is a drop-in `FrameRenderer` so the future video swap stays a one-line
  * change in `./index.ts`. It accepts the shared frame contract but draws a
- * still frame — no scroll-driven motion — and never transforms the layer root.
+ * still frame and never transforms its own root: the vertical, progress-driven
+ * motion (seamless mirrored tiling) lives in `BackgroundLayer`.
  */
 export function ImageRenderer(_props: FrameRendererProps) {
   return (

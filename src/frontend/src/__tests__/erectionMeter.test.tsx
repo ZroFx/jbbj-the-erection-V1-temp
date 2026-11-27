@@ -35,6 +35,7 @@ import {
   useVisualSettings,
 } from "../lib/debug/visualSettings";
 import { resetMarketStore } from "../lib/market/marketStore";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import {
   installFakeClient,
@@ -589,5 +590,21 @@ describe("ErectionMeter on the Ascension page", () => {
     act(() => get().setTarget(0.95));
     fireEvent.click(screen.getByTestId("erection-meter-back"));
     expect(get().target).toBeCloseTo(mcToProgress(400_000), 6);
+  });
+
+  it("keeps the barometer in the persistent HUD, outside the plane shift, on MISSION, THE ERECTION and PROFILE", async () => {
+    renderWithRouter(AscensionPage);
+    const hud = await screen.findByTestId("persistent-hud");
+    const meter = await screen.findByTestId("erection-meter");
+    for (const section of ["mission", "erection", "profile"] as const) {
+      act(() => goToSection(section));
+      await waitFor(() => expect(hud).toHaveAttribute("data-section", section));
+      // Same DOM node, still inside the HUD container that no plane shift touches.
+      expect(screen.getByTestId("erection-meter")).toBe(meter);
+      expect(hud).toContainElement(meter);
+      expect(meter).toBeVisible();
+      expect(hud.style.transform).toBe("");
+    }
+    act(() => goToSection("erection"));
   });
 });

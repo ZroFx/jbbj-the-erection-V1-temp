@@ -18,7 +18,13 @@ const queryClient = new QueryClient();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queryClient}>
-    <InternetIdentityProvider>
+    <InternetIdentityProvider
+      createOptions={{
+        agentOptions: {
+          host: new URL(process.env.II_URL || "https://id.ai").origin,
+        },
+      }}
+    >
       <App />
     </InternetIdentityProvider>
   </QueryClientProvider>,

@@ -8,14 +8,18 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAscensionController } from "../hooks/useAscensionController";
+import { snapCamera } from "../lib/ascension/cameraController";
 import { ASCENSION_CONFIG as C } from "../lib/ascension/config";
 import { deriveAscension } from "../lib/ascension/scale";
 import { useAscensionStore } from "../lib/ascension/store";
+import { goToSection } from "../lib/ui/spatialNavStore";
 import AscensionPage from "../pages/Ascension";
 import { installDomShims, renderWithRouter, resetInfra } from "./mockInfra";
 import {
+  enterErectionNav,
   installMatchMedia,
   resetAscensionStore,
+  resetSpatialNav,
   translateY,
 } from "./testUtils";
 
@@ -89,11 +93,13 @@ describe("wheel direction and settling (characterized baseline)", () => {
   beforeEach(() => {
     installMatchMedia(false); // spring enabled
     resetAscensionStore();
+    enterErectionNav();
     useClock();
     renderHook(() => useAscensionController());
   });
   afterEach(() => {
     cleanup();
+    resetSpatialNav();
     vi.useRealTimers();
   });
 
@@ -181,11 +187,13 @@ describe("timeline boundaries stay stable at progress 0 and 1 (characterized bas
   beforeEach(() => {
     installMatchMedia(false);
     resetAscensionStore();
+    enterErectionNav();
     useClock();
     renderHook(() => useAscensionController());
   });
   afterEach(() => {
     cleanup();
+    resetSpatialNav();
     vi.useRealTimers();
   });
 
@@ -222,21 +230,27 @@ describe("wheel drives the one shared progress that every layer reads (character
     installMatchMedia(false);
     installDomShims();
     resetAscensionStore();
+    resetSpatialNav();
     resetInfra();
   });
   afterEach(() => {
     cleanup();
+    resetSpatialNav();
     vi.useRealTimers();
   });
 
   it("moves the timeline and foreground from wheel input via store progress, background fixed", async () => {
     renderWithRouter(AscensionPage);
     await screen.findByTestId("layer-foreground");
+    // The timeline is mounted on the ERECTION tab only.
+    act(() => goToSection("erection"));
+    // Wheel reaches the MC scroll only once the camera has arrived upstairs.
+    act(() => snapCamera("upper"));
+    const track = await screen.findByTestId("timeline-track");
     // Fake the clock only after the async render settled.
     useClock();
 
     const bg = screen.getByTestId("layer-background");
-    const track = screen.getByTestId("timeline-track");
     const fg = screen
       .getByTestId("layer-foreground")
       .querySelector<HTMLElement>('[style*="translate3d"]') as HTMLElement;

@@ -1,48 +1,37 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { AutoscrollIndicator } from "../components/ascension/AutoscrollIndicator";
 import { BackgroundLayer } from "../components/ascension/BackgroundLayer";
-import { ChallengeDetailsModal } from "../components/ascension/ChallengeDetailsModal";
 import { DebugOverlay } from "../components/ascension/DebugOverlay";
 import { ErectionMeter } from "../components/ascension/ErectionMeter";
 import {
   FarSwimmerLayer,
   ForegroundLayer,
+  MidSwimmerLayer,
 } from "../components/ascension/ForegroundLayer";
 import { LiveMarketCap } from "../components/ascension/LiveMarketCap";
 import { ReadingHud } from "../components/ascension/ReadingHud";
 import {
-  SceneShift,
+  CameraPlane,
   SpatialPages,
   useSpatialScrollGate,
 } from "../components/ascension/SpatialPages";
-import { TimelineLayer } from "../components/ascension/TimelineLayer";
+import { MissionChallenges } from "../components/mission/MissionChallenges";
 import {
   useAscensionController,
   useViewportHeight,
 } from "../hooks/useAscensionController";
 import { useMarketData } from "../hooks/useMarketData";
-import {
-  useCallerProfile,
-  useHiddenMilestones,
-  useListPledges,
-  useListPosts,
-  useMilestoneOverrides,
-  usePledgeMedia,
-} from "../hooks/useQueries";
-import {
-  buildMilestoneEntries,
-  pledgeEntries,
-  postEntries,
-} from "../lib/ascension/challenges";
-import { deriveAscension, mcToProgress } from "../lib/ascension/scale";
-import { SCENE_DEPTH } from "../lib/ascension/sceneOffset";
+import { CAMERA_ANCHORS } from "../lib/ascension/cameraController";
+import { CAMERA_PARALLAX } from "../lib/ascension/config";
+import { deriveAscension } from "../lib/ascension/scale";
 import {
   finishSceneReveal,
   forceSceneReveal,
   useSceneReveal,
 } from "../lib/ascension/sceneReady";
 import { useAscensionStore } from "../lib/ascension/store";
+import { useSpatialNavStore } from "../lib/ui/spatialNavStore";
 
 const GATE_TIMEOUT_MS = 6000;
 const GATE_FADE_MS = 1500;
@@ -86,9 +75,21 @@ function SceneGate() {
   );
 }
 
-// Its props are stable across spring frames, so it skips per-frame renders.
-const StableDetailsModal = memo(ChallengeDetailsModal);
-
+/**
+ * Stacking follows camera parallax (slower = further back); every layer rides
+ * the one shared vertical camera (lib/ascension/cameraController.ts):
+ *   static background z-0 (no parallax)
+ *   < FAR swimmers z-5 (CAMERA_PARALLAX.far, slowest)
+ *   < content plane z-10: ERECTION timeline (CAMERA_PARALLAX.plane)
+ *   < NEAR swimmers z-[15] (CAMERA_PARALLAX.near, fastest, in front of the plane)
+ *   < hero title z-20 (centre plane) < nav-protection z-25
+ *   < planes z-30 (MISSION controls, JBBJ information section)
+ *   < persistent HUD z-[35] (no parallax).
+ * The page root is its own stacking context (z 0):
+ *   < chat drawer z-[38] < nav z-50 < scene gate z-[1000].
+ * The racing game is disabled: its world and HUD are no longer mounted, so no
+ * racing component renders and no racing loop can start.
+ */
 export default function AscensionPage() {
   // Must run before the controller so its window listeners register first.
   useSpatialScrollGate();
@@ -100,42 +101,12 @@ export default function AscensionPage() {
   const parallaxMultiplier = useAscensionStore((s) => s.parallaxMultiplier);
   const debug = useAscensionStore((s) => s.debug);
   const toggleDebug = useAscensionStore((s) => s.toggleDebug);
-  const setTarget = useAscensionStore((s) => s.setTarget);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const market = useMarketData();
+  const section = useSpatialNavStore((s) => s.section);
 
   const snapshot = useMemo(
     () => deriveAscension(progress, vh, parallaxMultiplier),
     [progress, vh, parallaxMultiplier],
-  );
-  const { data: pledges } = useListPledges();
-  const { data: posts } = useListPosts();
-  const { data: hidden } = useHiddenMilestones();
-  const { data: overrides } = useMilestoneOverrides();
-  const { data: pledgeMedia } = usePledgeMedia();
-  const { data: callerProfile } = useCallerProfile();
-  // Backend pledges and posts are the primary data; demo milestones frame the ascent.
-  const entries = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const p of pledges ?? []) {
-      if (p.creatorProfile)
-        names.set(p.creator.toText(), p.creatorProfile.username);
-    }
-    if (callerProfile)
-      names.set(callerProfile.owner.toText(), callerProfile.username);
-    return [
-      ...pledgeEntries(pledges ?? [], pledgeMedia ?? []),
-      ...postEntries(posts ?? [], names),
-      ...buildMilestoneEntries(hidden ?? [], overrides ?? []),
-    ];
-  }, [pledges, pledgeMedia, posts, hidden, overrides, callerProfile]);
-  const selected = entries.find((e) => e.id === selectedId) ?? null;
-
-  const onSelect = useCallback((id: string) => setSelectedId(id), []);
-  const onClose = useCallback(() => setSelectedId(null), []);
-  const onKeyboardFocus = useCallback(
-    (mc: number) => setTarget(mcToProgress(mc)),
-    [setTarget],
   );
 
   return (
@@ -146,14 +117,17 @@ export default function AscensionPage() {
       <h1 className="sr-only">JBBJ: THE ERECTION — market-cap ascension</h1>
       <BackgroundLayer progress={snapshot.progress} frame={snapshot.frame} />
       <FarSwimmerLayer viewportHeight={vh} />
-      <TimelineLayer
-        viewportHeight={vh}
-        entries={entries}
-        selectedId={selectedId}
-        onSelect={onSelect}
-        onKeyboardFocus={onKeyboardFocus}
-        currentMc={market.marketCapUsd}
-      />
+      {/* The $0 to $10M timeline belongs to the ERECTION tab and fades with it.
+          It sits in the upper world slot shared with MISSION (content plane). */}
+      <CameraPlane
+        anchor={CAMERA_ANCHORS.upper}
+        factor={CAMERA_PARALLAX.plane}
+        className="fixed inset-0 z-10"
+      >
+        <MissionChallenges />
+      </CameraPlane>
+      {/* NEAR swimmers: fastest camera parallax, drawn in front of the content plane. */}
+      <MidSwimmerLayer viewportHeight={vh} />
       <ForegroundLayer viewportHeight={vh} />
       {/* Nav protection: keeps the ruler of light from ever crossing the top navigation */}
       <div
@@ -161,17 +135,29 @@ export default function AscensionPage() {
         data-testid="nav-protection"
         className="pointer-events-none absolute inset-x-0 top-0 z-[25] h-24 bg-gradient-to-b from-background via-background/90 to-transparent md:h-28"
       />
-      <SceneShift depth={SCENE_DEPTH.hero} className="z-30">
-        <LiveMarketCap market={market} />
-        <ReadingHud mc={snapshot.mc} progress={snapshot.progress} />
-        <ErectionMeter liveMc={market.marketCapUsd} />
-      </SceneShift>
       <SpatialPages />
-      <StableDetailsModal
-        entry={selected}
-        liveMc={market.marketCapUsd}
-        onClose={onClose}
-      />
+      {/* Persistent screen-space HUD: never translated by section, drawer,
+          camera, parallax or overscan, so it holds one screen position on
+          MISSION, JBBJ, ERECTION and the PROFILE overlay. Above plane content (z-30), below
+          the chat drawer (z-[38]), dialogs and the scene gate. Click-through:
+          only the meter rail and its button take pointer input. */}
+      <div
+        data-testid="persistent-hud"
+        data-ocid="ascension.hud.panel"
+        data-section={section}
+        className="pointer-events-none fixed inset-0 z-[35]"
+      >
+        <LiveMarketCap market={market} />
+        {/* The reading reticle belongs to the ERECTION timeline only. */}
+        <div
+          className={
+            section !== "erection" ? "[&_[aria-hidden=true]]:hidden" : undefined
+          }
+        >
+          <ReadingHud mc={snapshot.mc} progress={snapshot.progress} />
+        </div>
+        <ErectionMeter liveMc={market.marketCapUsd} />
+      </div>
       <AutoscrollIndicator />
       <DebugOverlay
         open={debug}
